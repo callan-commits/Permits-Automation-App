@@ -13,7 +13,6 @@ import { UtilityLayers } from './map/utilityLayer';
 import { boxDimensions } from './analysis/geometry';
 import { ScheduleEngine } from './analysis/schedule';
 import { ScheduleLayer } from './map/scheduleLayer';
-import { LevelsLayer } from './map/levelsLayer';
 import { type LevelLayer, type SurfaceLevel, SurfaceModel, extractLevels } from './analysis/surface';
 import { renderFeaturePanel } from './ui/featurePanel';
 import { ServiceRegister } from './services/register';
@@ -251,17 +250,14 @@ interface FeatureSurvey {
   included: Set<string>;
   model: SurfaceModel;
   extent: [number, number, number, number] | null;
-  showOnMap: boolean;
 }
 let feature: FeatureSurvey | null = null;
-const levelsLayer = new LevelsLayer(map);
 const featureLayersKey = (name: string) => `calvillo.featureLayers.${name}`;
 
 function rebuildSurface() {
   if (!feature) return;
   const used = feature.levels.filter((l) => feature!.included.has(l.layer));
   feature.model = new SurfaceModel(used);
-  levelsLayer.setLevels(feature.model.levels);
   try {
     localStorage.setItem(featureLayersKey(feature.name), JSON.stringify([...feature.included]));
   } catch {
@@ -284,7 +280,6 @@ function renderFeature() {
       total: feature.levels.length,
       layers: feature.layers,
       included: feature.included,
-      showOnMap: feature.showOnMap,
       overlapsUtilities: overlaps,
     },
     {
@@ -296,14 +291,8 @@ function renderFeature() {
         renderFeature();
         renderBoxes();
       },
-      showOnMap: (on) => {
-        if (!feature) return;
-        feature.showOnMap = on;
-        levelsLayer.setVisible(on);
-      },
       remove: () => {
         feature = null;
-        levelsLayer.setLevels([]);
         renderFeature();
         renderBoxes();
         toast('Feature survey removed: callouts show the RL only.');
@@ -332,9 +321,8 @@ async function openFeatureSurvey(name: string, buffer: ArrayBuffer) {
     const included = new Set(saved ?? layers.filter((l) => !l.notGround).map((l) => l.layer));
     let ext: [number, number, number, number] | null = null;
     for (const l of levels) ext = ext ? [Math.min(ext[0], l.x), Math.min(ext[1], l.y), Math.max(ext[2], l.x), Math.max(ext[3], l.y)] : [l.x, l.y, l.x, l.y];
-    feature = { name, levels, layers, included, model: new SurfaceModel([]), extent: ext, showOnMap: true };
+    feature = { name, levels, layers, included, model: new SurfaceModel([]), extent: ext };
     rebuildSurface();
-    levelsLayer.setVisible(true);
     renderFeature();
     renderBoxes();
     const left = layers.filter((l) => !included.has(l.layer)).length;

@@ -322,7 +322,8 @@ export class ServiceRegister {
 
     let owner: string | null = null;
     let ownerSrc: InfoSource = 'none';
-    if (edit?.owner) [owner, ownerSrc] = [edit.owner, 'edit'];
+    // Normalised again on read, so owners saved before a name change (e.g. to "MTM") follow it.
+    if (edit?.owner) [owner, ownerSrc] = [normaliseOwner(edit.owner), 'edit'];
     else if (data.owner) [owner, ownerSrc] = [data.owner, 'data'];
     else if (setting.owner) [owner, ownerSrc] = [setting.owner, 'layer-edit'];
     else if (guess.owner) [owner, ownerSrc] = [guess.owner, 'layer-name'];

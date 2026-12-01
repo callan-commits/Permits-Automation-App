@@ -18,7 +18,7 @@ describe('layer name guessing', () => {
     ['E_HV_OH', 'Elec', null, true],
     ['OH-ELEC-JEMENA', 'Elec', 'Jemena', true],
     ['O/H Power', 'Elec', null, true],
-    ['MTM_SIGNALLING', 'Signalling', 'Metro Trains Melbourne', false],
+    ['MTM_SIGNALLING', 'Signalling', 'MTM', false],
     ['VicTrack Comms', 'Comms', 'VicTrack', false],
     ['OHLE', 'Traction power', null, true],
     ['Melbourne Water Drain', 'Drainage', 'Melbourne Water', false],
@@ -55,8 +55,9 @@ describe('quality levels and owner names', () => {
   ])('parseQl(%s)', (raw, ql) => expect(parseQl(raw)).toBe(ql));
 
   it('normalises owner aliases and leaves unknown owners as written', () => {
-    expect(normaliseOwner('mtm')).toBe('Metro Trains Melbourne');
-    expect(normaliseOwner('Metro Trains')).toBe('Metro Trains Melbourne');
+    expect(normaliseOwner('mtm')).toBe('MTM');
+    expect(normaliseOwner('Metro Trains')).toBe('MTM');
+    expect(normaliseOwner('Metro Trains Melbourne')).toBe('MTM');
     expect(normaliseOwner('TELSTRA')).toBe('Telstra');
     expect(normaliseOwner(' Acme Pipes ')).toBe('Acme Pipes');
   });

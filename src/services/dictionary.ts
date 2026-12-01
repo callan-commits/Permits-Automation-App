@@ -13,7 +13,8 @@ export interface OwnerEntry {
 }
 
 export const OWNERS: OwnerEntry[] = [
-  { name: 'Metro Trains Melbourne', aliases: ['MTM', 'METRO', 'METRO TRAINS', 'METRO TRAINS MELBOURNE'] },
+  // Always shown as MTM (Callan, 1 Dec 2026); the full name is still recognised.
+  { name: 'MTM', aliases: ['MTM', 'METRO', 'METRO TRAINS', 'METRO TRAINS MELBOURNE'] },
   { name: 'VicTrack', aliases: ['VICTRACK', 'VIC TRACK', 'VT'] },
   { name: 'ARTC', aliases: ['ARTC', 'AUSTRALIAN RAIL TRACK CORPORATION', 'AUSTRALIAN RAIL TRACK CORP'] },
   { name: 'V/Line', aliases: ['VLINE', 'V/LINE', 'V LINE'] },

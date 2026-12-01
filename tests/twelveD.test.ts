@@ -63,7 +63,7 @@ describe('12d ASCII reader', () => {
     expect(infoFromData(byName(d, 'EFU-UT-Drain-Inv-QL B').meta).owner).toBeNull();
     expect(infoFromData(byName(d, 'ABU-UT-Elec-Locator').meta).owner).toBeNull();
     expect(infoFromData(byName(d, 'ABU-UT-Elec-Pit').meta).owner).toBe('VicTrack');
-    expect(infoFromData(byName(d, 'ABU-UT-Elec-Pit-Round').meta).owner).toBe('Metro Trains Melbourne');
+    expect(infoFromData(byName(d, 'ABU-UT-Elec-Pit-Round').meta).owner).toBe('MTM');
   });
 
   it('keeps a level per vertex; "null" levels are missing; 2D strings take their string level', () => {
