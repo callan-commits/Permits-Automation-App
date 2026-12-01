@@ -1,12 +1,12 @@
 /**
  * Callout content and placement for printouts (page coordinates, pt).
  *
- * Content:
- *   line 1: "[insert service]" - always left for the engineer to fill in, so every service is
- *           identified by a person (due diligence), even where the survey data names it
- *   line 2: "RL: ~32.088 QLB" ("~" = not QL-A; one callout per crossing / closest point),
- *           or "RL: [insert RL]" where the survey has no level
- * Every callout has a yellow fill: all of them need checking and completing.
+ * Content (one callout per service, or per bank of parallel services, at its shallowest point):
+ *   line 1: "[owner] [type]", e.g. "VicTrack Comms"; for a bank "4x VicTrack Comms";
+ *           "[insert service]" where the owner is unknown
+ *   line 2: "RL: ~32.088 QLB" ("~" = not QL-A), or "RL: [insert RL]" where the survey has no level
+ *   with a feature survey: "Surface: 33.090" and "Depth: 1.002"
+ * Callouts with something left to fill in are highlighted yellow.
  */
 import type { XY } from '../cad/types';
 import type { ScheduleRow } from '../services/scheduleModel';
@@ -72,12 +72,22 @@ export function needsService(info: Pick<ScheduleRow['info'], 'owner' | 'type'>):
 }
 const KNEE = 12;
 
+/**
+ * First line for a bank of services: "4x VicTrack Comms"; with no owner, "7x [insert service] Comms"
+ * (the type is kept, so the engineer only has to name the owner).
+ */
+export function bankLine(count: number, info: Pick<ScheduleRow['info'], 'owner' | 'type'>): string {
+  const what = !info.owner && info.type ? `${INSERT_SERVICE} ${info.type}` : serviceLine(info);
+  return `${count}x ${what}`;
+}
+
 /** Callout text lines for one RL point of a schedule row. */
 export function calloutLines(row: ScheduleRow, pointIndex: number): string[] {
   const ql = row.info.ql ? ` QL${row.info.ql}` : '';
   const p = row.rls[pointIndex];
   const rl = p?.text ?? null;
-  const lines = [serviceLine(row.info), `RL: ${rl ?? INSERT_RL}${ql}`];
+  const first = row.bank ? bankLine(row.bank.members.length, row.info) : serviceLine(row.info);
+  const lines = [first, `RL: ${rl ?? INSERT_RL}${ql}`];
   // With a feature survey (or a surface entered by hand): the ground level there and the depth.
   if (p?.surface) {
     lines.push(`Surface: ${p.surface.value === null ? FIND_SURFACE : p.surface.value.toFixed(3)}`);
@@ -98,7 +108,7 @@ export function calloutSpecs(rows: ScheduleRow[], toPage: (ground: XY) => XY, co
   for (const row of rows) {
     if (row.excluded) continue;
     const color = hexToRgb(colourOf(row));
-    // One callout per service: at its shallowest crossing (highest RL), or its only point.
+    // One callout per service (or bank of services): at its shallowest crossing, or its only point.
     const idx = Math.min(row.calloutIndex ?? 0, row.rls.length - 1);
     const p = row.rls[idx];
     if (!p) continue;

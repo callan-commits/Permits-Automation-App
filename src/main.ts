@@ -209,7 +209,8 @@ async function openFile(name: string, buffer: ArrayBuffer) {
     const st = engine?.stats;
     const joins = st && st.services ? ` · ${st.joined.toLocaleString()} line pieces joined into ${st.services.toLocaleString()} services` : '';
     const obv = st && st.obvertsCovered ? ` · ${st.obvertsCovered} obverts on inverts (inverts used)` : '';
-    toast(`Loaded ${name}: ${d.features.length.toLocaleString()} objects in ${((performance.now() - started) / 1000).toFixed(1)} s${joins}${obv}`);
+    const ql = st && st.qlBridged ? ` · ${st.qlBridged} QL section${st.qlBridged === 1 ? '' : 's'} (e.g. potholes) kept within ${st.qlBridged === 1 ? 'its service' : 'their services'}` : '';
+    toast(`Loaded ${name}: ${d.features.length.toLocaleString()} objects in ${((performance.now() - started) / 1000).toFixed(1)} s${joins}${obv}${ql}`);
   } catch (err) {
     console.error(err);
     toast((err as Error).message, true);
@@ -551,4 +552,4 @@ map.on('moveend', () => {
 });
 
 // Expose for debugging / automated tests.
-(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, getDrawing: () => drawing, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
+(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, getDrawing: () => drawing, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };

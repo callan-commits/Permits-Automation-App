@@ -10,6 +10,19 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.10.0 (1 Dec 2026)
+
+- **Banks of parallel services:** services laid together in one trench (e.g. a bank of 4 electrical conduits) get one schedule row and one callout, e.g. **4x Jemena Elec**. The callout's RL, surface and depth come from the shallowest member, and it points at that member's crossing.
+  - **How a bank is found:** worked out per box, for the services in its 10 m zone.
+    - Every 0.5 m along a service, check whether the other is within **150 mm** and heading the same way (within **15°**). Services that curve together still match.
+    - They must run together for at least **2 m** and for **80%** of the length either has in the zone. Services that cross, touch or briefly pass close aren't grouped.
+    - Neighbours chain, so a bank can be wider than 150 mm. A bank wider than **1.0 m** is split at its widest gap.
+  - **What's grouped:** only the same service type and QL. A bank is called out once per owner: on the 0008 corridor, the 12-cable signalling bank prints as **5x VicTrack Signalling** and a yellow **7x [insert service] Signalling**. Entering the owner on a bank row fills in all its members, so here the two become **12x VicTrack Signalling**.
+  - **A different QL stays separate:** a QL-A pothole gets its own callout.
+  - **Schedule:** a bank row shows **Bank of N** with its **Members**. **Split** schedules them separately, **Take out** removes one, and **Re-group** puts them back. Owner, type and Include apply to every member.
+- **Group by hand:** tick services in the schedule's ID column and press **Group ticked** to call them out together. **Ungroup** undoes it.
+- **QL-A potholes don't split a service:** where a better-QL section (e.g. a QL-A pothole) breaks a QL-B cable, the QL-B parts either side stay one service with one callout. The pothole has its own callout. On the 0006 survey, 720 such sections were found (median 0.22 m long).
+
 ## v0.9.1 (1 Dec 2026)
 
 - **Feature survey levels hidden:** levels are no longer drawn on the map. They're only used behind the scenes for surface levels and depths, and the "Show levels on the map" option is gone.

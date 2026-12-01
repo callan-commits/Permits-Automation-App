@@ -1,4 +1,5 @@
 /** Schedule rows for a work area: geometry (ScheduleEngine) + service info (register) + user edits. */
+import { type BankCandidate, findBanks } from '../analysis/banks';
 import type { SurfaceModel, SurfaceResult } from '../analysis/surface';
 import type { RlSource, ScheduleEngine, ScheduleEntry } from '../analysis/schedule';
 import { SCHEDULE_RADIUS, formatRl } from '../analysis/schedule';
@@ -16,6 +17,22 @@ export interface RowEdit {
   split?: boolean;
   /** Ground surface entered by hand for the called-out point (e.g. where the survey has none). */
   surface?: string;
+  /** Grouped by hand with the other services carrying the same id (one "Nx" callout). */
+  group?: string;
+  /** Taken out of an automatically found bank (the bank's id), so it is scheduled on its own. */
+  unbanked?: string;
+}
+
+/** A bank of services called out together ("4x VicTrack Comms"). */
+export interface RowBank {
+  /** Stable id: the group id for a manual group, else the first member's key. */
+  id: string;
+  /** True when grouped by hand in the schedule; false when found as parallel services. */
+  manual: boolean;
+  /** The services in the bank (each as its own row would be, without an ID). */
+  members: ScheduleRow[];
+  /** Index into `members` of the one the callout is taken from (the shallowest). */
+  leader: number;
 }
 
 export interface RowPoint {
@@ -51,6 +68,10 @@ export interface ScheduleRow {
   joinedPieces: number;
   /** A piece of a joined service that was split apart: the joined service's key, to re-join it. */
   splitFrom: string | null;
+  /** For a bank of parallel services (or a manual group): its members. The row stands for all of them. */
+  bank?: RowBank;
+  /** A service taken out of an automatic bank: the bank's id, to put it back. */
+  unbankedFrom?: string | null;
 }
 
 /** Edits to schedule rows, remembered per drawing in the browser. */
@@ -77,6 +98,23 @@ export class ScheduleEdits {
 
   get(key: string): RowEdit {
     return this.edits[key] ?? {};
+  }
+
+  /** Keys of the services whose edit has `field` set to `value`. */
+  keysWhere<K extends keyof RowEdit>(field: K, value: RowEdit[K]): string[] {
+    return Object.keys(this.edits).filter((k) => this.edits[k][field] === value);
+  }
+
+  /** Apply the same change to several services at once (one change notification). */
+  setMany(keys: string[], patch: RowEdit): void {
+    const quiet = this.listeners;
+    this.listeners = [];
+    try {
+      for (const k of keys) this.set(k, patch);
+    } finally {
+      this.listeners = quiet;
+    }
+    this.listeners.forEach((fn) => fn());
   }
 
   set(key: string, patch: RowEdit): void {
@@ -112,8 +150,7 @@ export function scheduleRows(
     (run) => register.isService(run.layer),
     (key) => Boolean(edits.get(key).split),
   );
-  let n = 0;
-  return entries.map((entry) => {
+  const rows = entries.map((entry): ScheduleRow => {
     const edit = edits.get(entry.run.key);
     const info = register.resolve(entry.run.primary, { type: edit.type, owner: edit.owner });
     const rls: RowPoint[] = edit.rl
@@ -138,7 +175,7 @@ export function scheduleRows(
     }
     const called = rls[calloutIndex];
     return {
-      id: excluded ? '–' : `S${++n}`,
+      id: '',
       key: entry.run.key,
       entry,
       info,
@@ -153,8 +190,102 @@ export function scheduleRows(
       calloutIndex,
       joinedPieces: entry.run.pieces?.length ?? 1,
       splitFrom: entry.run.parentKey ?? null,
+      unbankedFrom: edit.unbanked ?? null,
     };
   });
+  const grouped = groupBanks(rows, edits, ring, radius);
+  let n = 0;
+  for (const r of grouped) r.id = r.excluded ? '–' : `S${++n}`;
+  return grouped;
+}
+
+/**
+ * Replace services that are called out together with one bank row each: groups made by hand in the
+ * schedule, and banks of parallel services found automatically (same owner, type and QL; see
+ * analysis/banks). A bank row stands where its first member was in the list.
+ */
+function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radius: number): ScheduleRow[] {
+  const sets: { id: string; manual: boolean; keys: string[] }[] = [];
+  // By hand: services sharing a group id.
+  const manual = new Map<string, string[]>();
+  for (const r of rows) {
+    const g = edits.get(r.key).group;
+    if (g) (manual.get(g) ?? manual.set(g, []).get(g)!).push(r.key);
+  }
+  for (const [id, keys] of manual) if (keys.length > 1) sets.push({ id, manual: true, keys });
+  const inManual = new Set(sets.flatMap((s) => s.keys));
+  // Automatically: parallel line services of the same owner, type and QL (unknown owners together).
+  const candidates: BankCandidate[] = [];
+  for (const r of rows) {
+    const run = r.entry.run;
+    if (inManual.has(r.key) || r.unbankedFrom || run.block || !r.info.type || r.rls.length === 0) continue;
+    const lines = run.features.filter((f) => f.kind === 'line').map((f) => (f as { coords: XY[] }).coords);
+    if (!lines.length || lines.length !== run.features.length) continue;
+    // Chained by type and QL (the physical bank), then called out per owner (unknown owners together).
+    const group = [r.excluded ? 'x' : '', r.info.type, r.info.ql ?? '', r.info.overhead ? 'oh' : ''].join('\u0001');
+    candidates.push({ key: r.key, group, label: r.info.owner ?? '', lines });
+  }
+  if (candidates.length > 1) for (const keys of findBanks(candidates, ring, radius)) sets.push({ id: keys[0], manual: false, keys });
+  if (!sets.length) return rows;
+
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const bankOf = new Map<string, ScheduleRow>();
+  for (const set of sets) {
+    const bank = bankRow(set.id, set.manual, set.keys.map((k) => byKey.get(k)!));
+    for (const k of set.keys) bankOf.set(k, bank);
+  }
+  const out: ScheduleRow[] = [];
+  const placed = new Set<ScheduleRow>();
+  for (const r of rows) {
+    const bank = bankOf.get(r.key);
+    if (!bank) out.push(r);
+    else if (!placed.has(bank)) {
+      placed.add(bank);
+      out.push(bank);
+    }
+  }
+  return out;
+}
+
+/** One row standing for a bank: callout from the shallowest member, with the members' shared details. */
+function bankRow(id: string, manual: boolean, members: ScheduleRow[]): ScheduleRow {
+  // Each member's own called-out point; the bank's callout is the shallowest of them.
+  const rls = members.map((m) => m.rls[m.calloutIndex] ?? m.rls[0]).filter(Boolean);
+  const leader = shallowest(rls);
+  const lead = members[leader];
+  const shared = <T>(get: (m: ScheduleRow) => T): T | null => (members.every((m) => get(m) === get(members[0])) ? get(members[0]) : null);
+  const info = { ...lead.info, owner: shared((m) => m.info.owner), type: shared((m) => m.info.type) };
+  const point = lead.entry.points.find((p) => p.at === rls[leader]?.at) ?? lead.entry.points[0];
+  const relation = members.some((m) => m.entry.relation === 'crosses') ? 'crosses' : members.some((m) => m.entry.relation === 'inside') ? 'inside' : 'near';
+  const called = rls[leader];
+  return {
+    id: '',
+    key: `bank:${id}`,
+    entry: { run: lead.entry.run, relation, distance: Math.min(...members.map((m) => m.entry.distance)), points: [{ ...point, at: called?.at ?? point.at }] },
+    info,
+    rls,
+    excluded: members.every((m) => m.excluded),
+    needs: {
+      type: !info.type,
+      owner: !info.owner,
+      rl: rls.some((r) => r.text === null),
+      surface: Boolean(called?.surface && (called.surface.value === null || (called.depth ?? 0) < 0)),
+    },
+    calloutIndex: leader,
+    joinedPieces: 1,
+    splitFrom: null,
+    bank: { id, manual, members, leader },
+  };
+}
+
+/** The keys a row's edits apply to: a bank's members, else the row itself. */
+export function rowKeys(row: ScheduleRow): string[] {
+  return row.bank ? row.bank.members.map((m) => m.key) : [row.key];
+}
+
+/** The row showing a service (the service's own row, or the bank it is in). */
+export function rowForService(rows: ScheduleRow[], key: string): ScheduleRow | undefined {
+  return rows.find((r) => r.key === key || r.bank?.members.some((m) => m.key === key));
 }
 
 /** Numeric value of an RL text ("~32.088" → 32.088), or NaN. */
@@ -183,8 +314,13 @@ export function shallowest(rls: { text: string | null; depth?: number | null }[]
   return best;
 }
 
-/** RLs as one editable string: "~32.311, ~32.256"; "?" marks a missing one; empty if none are known. */
+/**
+ * RLs as one editable string: "~32.311, ~32.256"; "?" marks a missing one; empty if none are known.
+ * For a bank, the RL called out.
+ */
 export function rlText(row: ScheduleRow): string {
+  // A bank: the level called out (its shallowest member's).
+  if (row.bank) return row.rls[row.calloutIndex]?.text ?? '';
   return row.rls.some((r) => r.text) ? row.rls.map((r) => r.text ?? '?').join(', ') : '';
 }
 
