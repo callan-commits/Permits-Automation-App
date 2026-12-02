@@ -32,7 +32,7 @@ Working:
 - **Service register** (**Services…** in the Layers panel): each layer's service type, owner and overhead flag.
   - Values come from object data where present (OWNER / SERVICE / QL attributes or `KEY=VALUE` XDATA), otherwise they're guessed from the layer name (e.g. `GAS-MULTINET` → Gas, Multinet Gas; `OH`, `OVERHEAD`, `AERIAL` → overhead).
   - Unknowns are highlighted for you to fill in. Edits are remembered in the browser for any drawing using the same layer names.
-  - Owner abbreviations are recognised (MTM → Metro Trains Melbourne, UE → United Energy, SEW → South East Water…).
+  - Owner abbreviations are recognised (Metro Trains Melbourne → shown as MTM; UE → United Energy, SEW → South East Water…).
   - Overhead services are drawn dashed.
 - **Box schedule**: for each box, every service within 10 m (box card summary, plus **Open schedule** for the full table):
   - **Where it is**: crosses the box (RL at each crossing point), inside it, or near it (RL at its closest point, and the horizontal distance from the box outline).
@@ -59,7 +59,7 @@ Working:
     4. otherwise flagged "[find manually]".
   - **Depth** = surface − RL. Callouts read owner/type, RL, Surface and Depth, and go at the crossing with the smallest depth.
   - **By hand:** a surface can be typed into the schedule.
-  - **Map:** levels show when zoomed in.
+  - **Map:** the levels aren't drawn; they're only used for surfaces and depths.
   - Logic in `src/analysis/surface.ts`; test data from `scripts/make_feature_survey_dxf.py`.
 - **Permits** (**Permit rules** in the toolbar): the permit cheat sheet is built into the app (`src/permits/builtInRules.ts`); there is no spreadsheet import. Rules can be edited in the app, kept in that browser only, with **Reset to built-in rules**. To change a rule for everyone, edit `builtInRules.ts`.
   - A permit is required when a box is within the trigger distance (horizontally, inclusive) of any asset of that owner. Crossing or inside counts as 0 m.

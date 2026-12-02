@@ -1,4 +1,7 @@
-/** Sidebar panel for the loaded feature survey: its levels, which layers count as ground, show on map, remove. */
+/**
+ * Sidebar panel for the loaded feature survey: its levels, which layers count as ground, remove.
+ * The levels themselves aren't drawn on the map: they are only used to work out surfaces and depths.
+ */
 import { AREA_RADIUS, DIRECT_RADIUS, type LevelLayer } from '../analysis/surface';
 
 export interface FeatureSurveyView {
@@ -8,7 +11,6 @@ export interface FeatureSurveyView {
   total: number;
   layers: LevelLayer[];
   included: Set<string>;
-  showOnMap: boolean;
   /** Share of the utility survey's area the feature survey covers, if known. */
   overlapsUtilities: boolean | null;
 }
@@ -18,7 +20,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function renderFeaturePanel(
   el: HTMLElement,
   view: FeatureSurveyView | null,
-  on: { toggleLayer: (layer: string, include: boolean) => void; showOnMap: (on: boolean) => void; remove: () => void },
+  on: { toggleLayer: (layer: string, include: boolean) => void; remove: () => void },
 ): void {
   if (!view) {
     el.className = 'muted';
@@ -39,11 +41,9 @@ export function renderFeaturePanel(
     <div class="muted">${view.used.toLocaleString()} of ${view.total.toLocaleString()} levels used for the surface.
       Surface at a point: a surveyed level within ${DIRECT_RADIUS * 100} cm, else interpolated or averaged from levels within ${AREA_RADIUS} m, else flagged to find manually.</div>
     ${view.overlapsUtilities === false ? '<div class="svc-unknown">⚠ This feature survey doesn\'t overlap the utility survey: check it is the same site and grid.</div>' : ''}
-    <label class="fs-show"><input type="checkbox" class="fs-show-box" ${view.showOnMap ? 'checked' : ''} /> Show levels on the map (zoom in)</label>
     <details ${view.layers.some((l) => l.notGround) ? 'open' : ''}><summary>Layers with levels (${view.layers.length}): untick any that aren't the ground</summary>
       <ul class="fs-layers">${rows}</ul></details>`;
   el.querySelector('.fs-remove')!.addEventListener('click', () => on.remove());
-  el.querySelector<HTMLInputElement>('.fs-show-box')!.addEventListener('change', (e) => on.showOnMap((e.target as HTMLInputElement).checked));
   el.querySelectorAll<HTMLInputElement>('input[data-layer]').forEach((box) =>
     box.addEventListener('change', () => on.toggleLayer(box.dataset.layer!, box.checked)),
   );

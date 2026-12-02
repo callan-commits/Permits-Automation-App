@@ -10,6 +10,11 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.9.1 (1 Dec 2026)
+
+- **Feature survey levels hidden:** levels are no longer drawn on the map. They're only used behind the scenes for surface levels and depths, and the "Show levels on the map" option is gone.
+- **MTM:** Metro Trains Melbourne is always shown as **MTM**: on callouts, in the schedule, the box cards and the Services table. "Metro Trains Melbourne" and "Metro" are still recognised in survey data and when typed. Owners saved earlier under the full name show as MTM too.
+
 ## v0.9.0 (27 Nov 2026)
 
 - **Depths from a feature survey:** **Open feature survey** loads a DWG/DXF (or 12d file) with levels across the site. Each callout then reads, for example:

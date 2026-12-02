@@ -199,7 +199,6 @@ select { max-width: 175px; }
 /* Feature survey panel */
 #feature-info .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
 #feature-info .feature-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#feature-info .fs-show { display: block; margin: 6px 0 2px; }
 #feature-info details { margin-top: 4px; }
 #feature-info summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .fs-layers { list-style: none; margin: 4px 0 0; padding: 0; max-height: 160px; overflow: auto; font-size: 12px; }
