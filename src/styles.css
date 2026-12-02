@@ -181,6 +181,7 @@ select { max-width: 175px; }
 .sched-table td.num, .sched-table th.num { text-align: right; white-space: nowrap; }
 .sched-table .sch-rl { min-width: 120px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .sched-table td.sch-id { white-space: nowrap; }
+.sched-table .sch-surface-note { white-space: nowrap; }
 .sched-table td.sch-id .sch-pick { margin: 0 4px 0 0; vertical-align: middle; }
 .sch-group-bar { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .sch-group-bar .btn[disabled] { opacity: 0.5; cursor: default; }

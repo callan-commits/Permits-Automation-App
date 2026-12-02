@@ -10,6 +10,15 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.12.0 (2 Dec 2026)
+
+Tidier services schedule.
+
+- **Where column removed.** Distance still shows how far each service is from the box (0 m if crossing or inside).
+- **Details / layer** is now the last column, on the right.
+- **RL source:** levels from a line's 3D vertices now just say **interpolated**.
+- **Surface note:** one line, e.g. **Depth 1.198 · interpolated**. It reads *surveyed point*, *interpolated*, *averaged*, *not found* or *entered*. Hover over it for the full detail (e.g. which points were used).
+
 ## v0.11.0 (2 Dec 2026)
 
 Tidier side panel, print dialog and printout.

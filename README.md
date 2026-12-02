@@ -37,7 +37,9 @@ Working:
   - Owner abbreviations are recognised (Metro Trains Melbourne → shown as MTM; UE → United Energy, SEW → South East Water…).
   - Overhead services are drawn dashed.
 - **Box schedule**: for each box, every service within 10 m (box card summary, plus **Open schedule** for the full table):
-  - **Where it is**: crosses the box (RL at each crossing point), inside it, or near it (RL at its closest point, and the horizontal distance from the box outline).
+  - **RL**: at each crossing of the box outline, or at the service's closest point if it doesn't cross. **Distance** is horizontal from the box outline (0 m if crossing or inside).
+  - **Columns**, left to right: ID, Service type, Owner, QL, Distance, RL, Surface / depth, Include, Details / layer.
+  - Under the RL, its source is noted in a word or two (e.g. "interpolated" from the line's 3D levels). Under the surface, the depth and how the surface was found go on one line, e.g. "Depth 1.198 · interpolated"; hover for the full detail.
   - **RLs**, best source first: the line's own 3D levels interpolated at that exact point, the object's elevation, an RL attribute, then a nearby "RL 12.345" text label. The source is shown, and a level of exactly 0 counts as not set.
   - "~" marks levels not surveyed to QL-A, as on existing markups.
   - Pits and other block symbols are treated as one item.
