@@ -1,24 +1,6 @@
 /** Plane geometry helpers in projected (grid) metres. */
 import type { CadFeature, XY } from '../cad/types';
 
-/** Rectangle from a baseline p1->p2 and a signed width to its left (+) or right (-). */
-export function rectangleFromBaseline(p1: XY, p2: XY, width: number): XY[] {
-  const dx = p2[0] - p1[0];
-  const dy = p2[1] - p1[1];
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = (-dy / len) * width;
-  const ny = (dx / len) * width;
-  return [p1, p2, [p2[0] + nx, p2[1] + ny], [p1[0] + nx, p1[1] + ny], p1];
-}
-
-/** Signed perpendicular distance of p from the line a->b (+ve to the left). */
-export function signedOffset(a: XY, b: XY, p: XY): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len = Math.hypot(dx, dy) || 1;
-  return (dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / len;
-}
-
 export interface BoxDimensions {
   /** Length of the smallest rectangle enclosing the shape (longer side), m */
   length: number;

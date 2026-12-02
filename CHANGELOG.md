@@ -10,6 +10,18 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.11.0 (2 Dec 2026)
+
+Tidier side panel, print dialog and printout.
+
+- **Side panel order:** Boxes first, then Selected feature, then Layers.
+- **Selected feature:** the details of the utility clicked on the map now appear in their own framed section, titled **Selected feature**. Before, they landed in the Feature survey box, and the old Selected feature section stayed empty.
+- **Layers:** collapsed until you click the heading. The old **Drawing** section is gone; the survey's file name, extent and any warnings now show at the top of Layers. The feature survey's layer tickboxes are inside Layers too.
+- **Box cards:** **Services within 10 m** starts collapsed, and stays open once you open it.
+- **Print dialog:** just the **Services plan** and **Overheads plan** tick boxes and the Create button. A warning still appears if the box doesn't fit on one sheet.
+- **Printout footer:** "RL at crossing or closest point" removed.
+- **Rotated box removed:** use **▭ Box** or **⬠ Free-form**. **Align to box** (rotating the map) is unchanged.
+
 ## v0.10.0 (1 Dec 2026)
 
 - **Banks of parallel services:** services laid together in one trench (e.g. a bank of 4 electrical conduits) get one schedule row and one callout, e.g. **4x Jemena Elec**. The callout's RL, surface and depth come from the shallowest member, and it points at that member's crossing.

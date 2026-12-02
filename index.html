@@ -26,7 +26,6 @@
       </label>
       <span class="sep"></span>
       <button id="draw-rect" class="btn tool" title="Click two opposite corners (or click-drag) to draw a box square to the screen">▭ Box</button>
-      <button id="draw-rotated" class="btn tool" title="Click two points along one edge, then a third to set the width">⟋ Rotated box</button>
       <button id="draw-polygon" class="btn tool" title="Click each corner; finish by clicking the first corner, double-clicking or pressing Enter">⬠ Free-form</button>
       <span class="sep"></span>
       <button id="open-rules" class="btn" title="Permit trigger distances by owner (built-in cheat sheet)">Permit rules</button>
@@ -38,36 +37,35 @@
 
     <main class="layout">
       <aside class="sidebar">
-        <section id="drawing-panel" class="panel">
-          <h2>Drawing</h2>
-          <div id="drawing-info" class="muted">No drawing loaded. Open a DWG/DXF or drop one on the map.</div>
-        </section>
-
-        <section id="feature-panel" class="panel">
-          <h2>Feature survey</h2>
-          <div id="feature-info" class="muted">None loaded. Open a feature survey (a DWG with levels across the site) to show the surface and depth on each callout.</div>
-        </section>
-
-        <section class="panel grow">
-          <h2>Layers <span id="layer-count" class="count"></span></h2>
-          <div id="svc-notice" class="svc-notice ok" hidden></div>
-          <div class="layer-controls">
-            <input id="layer-filter" type="search" placeholder="Filter layers…" />
-            <button id="layers-all" class="btn small">All</button>
-            <button id="layers-none" class="btn small">None</button>
-          </div>
-          <label class="check"><input id="labels-toggle" type="checkbox" checked /> Show text labels</label>
-          <ul id="layer-list" class="layer-list"></ul>
-        </section>
-
         <section class="panel">
           <h2>Boxes <span id="box-count" class="count"></span></h2>
-          <div id="box-list" class="muted">Use <b>▭ Box</b> or <b>⟋ Rotated box</b> to mark the excavation area.</div>
+          <div id="box-list" class="muted">Use <b>▭ Box</b> or <b>⬠ Free-form</b> to mark the work area.</div>
         </section>
 
-        <section class="panel">
-          <h2>Selected feature</h2>
-          <div id="feature-info" class="muted">Click a utility on the map to inspect it.</div>
+        <section id="inspect-panel" class="panel">
+          <div class="framed">
+            <h2>Selected feature</h2>
+            <div id="inspect-info" class="muted">Click a utility on the map to inspect it.</div>
+          </div>
+        </section>
+
+        <section id="layers-panel" class="panel">
+          <details id="layers-details" class="layers-details">
+            <summary><h2>Layers <span id="layer-count" class="count"></span></h2></summary>
+            <div id="drawing-info" class="drawing-mini muted">No survey loaded. Open a DWG, DXF or 12d file, or drop one on the map.</div>
+            <div id="svc-notice" class="svc-notice ok" hidden></div>
+            <div class="layer-controls">
+              <input id="layer-filter" type="search" placeholder="Filter layers…" />
+              <button id="layers-all" class="btn small">All</button>
+              <button id="layers-none" class="btn small">None</button>
+            </div>
+            <label class="check"><input id="labels-toggle" type="checkbox" checked /> Show text labels</label>
+            <ul id="layer-list" class="layer-list"></ul>
+            <div id="feature-panel" class="feature-sub">
+              <h3>Feature survey</h3>
+              <div id="feature-survey-info" class="muted">None loaded. Open a feature survey (a DWG with levels across the site) to show the surface and depth on each callout.</div>
+            </div>
+          </details>
         </section>
       </aside>
 
