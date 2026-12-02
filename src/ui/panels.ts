@@ -15,25 +15,15 @@ const fmt = (n: number, dp = 2) => n.toLocaleString('en-AU', { minimumFractionDi
 
 
 export function renderDrawingInfo(el: HTMLElement, drawing: CadDrawing, crsWarning: string | null): void {
-  const total = drawing.features.length;
-  const skipped = Object.entries(drawing.skipped);
   const ext = drawing.extent;
   el.classList.remove('muted');
   el.innerHTML = `
     <dl class="kv">
-      <dt>File</dt><dd>${esc(drawing.fileName)}</dd>
-      <dt>Objects</dt><dd>${total.toLocaleString()} on ${drawing.layers.length} layers</dd>
+      <dt>Survey</dt><dd>${esc(drawing.fileName)}</dd>
       ${ext ? `<dt>Extent</dt><dd class="mono">E ${fmt(ext[0], 0)}–${fmt(ext[2], 0)}<br>N ${fmt(ext[1], 0)}–${fmt(ext[3], 0)}</dd>` : ''}
     </dl>
     ${crsWarning ? `<div class="warn">⚠ ${esc(crsWarning)}</div>` : ''}
-    ${drawing.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
-    ${
-      skipped.length
-        ? `<div class="muted" style="margin-top:6px" title="These object types are not drawn yet">Not drawn: ${skipped
-            .map(([t, n]) => `${esc(t)} (${n})`)
-            .join(', ')}</div>`
-        : ''
-    }`;
+    ${drawing.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}`;
 }
 
 /**
@@ -68,6 +58,8 @@ export function renderLayerList(list: HTMLElement, drawing: CadDrawing | null, u
 
 /** Rows shown on a box card before "Open schedule". */
 const CARD_ROWS = 8;
+/** Box card sections the user has opened ("<box id>:corners", "<box id>:services"); closed by default. */
+const openSections = new Set<string>();
 
 export function renderBoxList(
   el: HTMLElement,
@@ -85,7 +77,7 @@ export function renderBoxList(
   countEl.textContent = boxes.length ? String(boxes.length) : '';
   if (!boxes.length) {
     el.className = 'muted';
-    el.innerHTML = 'Use <b>▭ Box</b>, <b>⟋ Rotated box</b> or <b>⬠ Free-form</b> to mark the work area.';
+    el.innerHTML = 'Use <b>▭ Box</b> or <b>⬠ Free-form</b> to mark the work area.';
     return;
   }
   el.className = '';
@@ -111,14 +103,14 @@ export function renderBoxList(
         <dt>Bearing</dt><dd>${fmt(d.bearing, 1)}° (long side, grid)</dd>
         <dt>Centre</dt><dd class="mono">E ${fmt(d.centre[0], 2)}<br>N ${fmt(d.centre[1], 2)}</dd>
       </dl>
-      <details>
+      <details data-sec="corners" ${openSections.has(`${box.id}:corners`) ? 'open' : ''}>
         <summary>Corners (${corners.length})</summary>
         <table class="mono"><tr><th>#</th><th class="num">Easting</th><th class="num">Northing</th></tr>
         ${corners.map((c, i) => `<tr><td>${i + 1}</td><td class="num">${fmt(c[0], 3)}</td><td class="num">${fmt(c[1], 3)}</td></tr>`).join('')}
         </table>
       </details>
       ${rows ? permitSummary(permits, ruleCount) : ''}
-      <details ${rows?.length ? 'open' : ''}>
+      <details data-sec="services" ${openSections.has(`${box.id}:services`) ? 'open' : ''}>
         <summary>Services within ${SCHEDULE_RADIUS} m (${rows?.length ?? 0})${needing ? ` · <span class="svc-unknown">${needing} need input</span>` : ''}</summary>
         ${
           rows
@@ -161,6 +153,14 @@ export function renderBoxList(
         );
       } else if (!(e.target as HTMLElement).closest('input, summary, details') && tool.selectedId !== box.id) tool.selectBox(box.id);
     });
+    // Remember which sections are open, as the cards are redrawn often.
+    for (const det of card.querySelectorAll<HTMLDetailsElement>('details[data-sec]')) {
+      det.addEventListener('toggle', () => {
+        const k = `${box.id}:${det.dataset.sec}`;
+        if (det.open) openSections.add(k);
+        else openSections.delete(k);
+      });
+    }
     const input = card.querySelector('input')!;
     input.addEventListener('change', () => tool.rename(box.id, input.value.trim()));
     el.appendChild(card);

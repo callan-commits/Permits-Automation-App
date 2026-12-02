@@ -1,6 +1,6 @@
 /**
- * Draw, select, edit, move and delete work areas ("boxes"): rectangles, rotated
- * rectangles or free-form polygons. Coordinates are in the map CRS (the drawing's MGA grid).
+ * Draw, select, edit, move and delete work areas ("boxes"): rectangles square to the screen, or
+ * free-form polygons. Coordinates are in the map CRS (the drawing's MGA grid).
  */
 import Feature from 'ol/Feature';
 import type Map from 'ol/Map';
@@ -14,10 +14,10 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { Fill, Stroke, Style, Text } from 'ol/style';
 import { altKeyOnly, click, singleClick } from 'ol/events/condition';
-import { invalidShapeReason, normaliseRing, rectangleFromBaseline, signedOffset } from '../analysis/geometry';
+import { invalidShapeReason, normaliseRing } from '../analysis/geometry';
 import type { XY } from '../cad/types';
 
-export type DrawMode = 'none' | 'rect' | 'rotated' | 'polygon';
+export type DrawMode = 'none' | 'rect' | 'polygon';
 
 export interface ExcavationBox {
   id: number;
@@ -46,18 +46,6 @@ function boxStyle(selected: boolean, name: string): Style[] {
     }),
   ];
 }
-
-/** Rotated rectangle: click 1 and 2 set one edge, the third click sets the width. */
-const rotatedBoxGeometry: GeometryFunction = (coordinates, geometry) => {
-  const pts = coordinates as number[][];
-  const p1 = pts[0] as XY;
-  const p2 = (pts[1] ?? pts[0]) as XY;
-  const width = pts[2] ? signedOffset(p1, p2, pts[2] as XY) : 0;
-  const ring = rectangleFromBaseline(p1, p2, width);
-  if (!geometry) return new Polygon([ring]);
-  (geometry as Polygon).setCoordinates([ring]);
-  return geometry;
-};
 
 export class BoxTool {
   readonly layer: VectorLayer<VectorSource>;
@@ -180,17 +168,8 @@ export class BoxTool {
       this.draw =
         mode === 'rect'
           ? new Draw({ source: this.source, type: 'Circle', geometryFunction: this.screenBoxGeometry })
-          : mode === 'rotated'
-            ? new Draw({
-                source: this.source,
-                type: 'LineString',
-                maxPoints: 3,
-                geometryFunction: rotatedBoxGeometry,
-                // Default 12 px "click near the last point to finish" would end narrow boxes early.
-                snapTolerance: 1,
-              })
-            : // Free-form: click corners; finish by clicking the first corner, double-clicking or pressing Enter.
-              new Draw({ source: this.source, type: 'Polygon' });
+          : // Free-form: click corners; finish by clicking the first corner, double-clicking or pressing Enter.
+            new Draw({ source: this.source, type: 'Polygon' });
       this.draw.on('drawend', (e) => {
         const f = e.feature as Feature<Polygon>;
         const reason = invalidShapeReason(f.getGeometry()!.getCoordinates()[0] as XY[]);

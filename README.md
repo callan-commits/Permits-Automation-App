@@ -19,15 +19,17 @@ Working:
     - Lines keep their 3D levels, and arcs, circles and single-point strings are drawn. A positive 12d radius is a clockwise arc.
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
 - **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Free imagery (Esri World Imagery) or OpenStreetMap is reprojected to fit. Drawing coordinates are never altered.
-- **Layers panel**: colours follow the CAD layer colours, with toggles, a filter and a feature count. Layers that are off or frozen in the drawing start hidden.
+- **Side panel**, top to bottom:
+  - **Boxes:** a card per work area.
+  - **Selected feature:** details of the utility clicked on the map, in a framed box.
+  - **Layers:** collapsed until clicked. It shows the survey file and its extent, the layer list and the feature survey's layers. Colours follow the CAD layer colours, with toggles, a filter and a feature count. Layers that are off or frozen in the drawing start hidden.
 - **CAD objects drawn**: lines, polylines (including arcs and bulges, and 3D polylines with levels), arcs, circles, ellipses, splines, points, text/MTEXT, block inserts with attributes (nested), hatches, solids and dimensions.
 - **Draw work areas ("boxes")**:
   - **▭ Box** draws a rectangle square to the screen (click two corners).
-  - **⟋ Rotated box**: two clicks along one edge, then a third click to set the width.
   - **⬠ Free-form** draws any shape. Click each corner, then finish by clicking the first corner, double-clicking or pressing Enter. Backspace undoes a corner.
   - Work areas show bright green with a 40% fill (a white dashed edge when selected).
   - Select a box to edit it: drag inside to move it, drag a corner to reshape it, click an edge to add a corner, and Alt+click a corner to remove it. Shapes whose edges cross are rejected.
-  - The sidebar shows area, perimeter, extents, bearing, centre and every corner in MGA (with **Copy corners**).
+  - The box card shows area, perimeter, extents, bearing, centre and every corner in MGA (with **Copy corners**). **Services within 10 m** is collapsed until clicked.
 - **Rotate the map**: use the rotation box (type degrees, or ±15° buttons), **North up**, **Align to box** (puts the selected box's long side left to right), Alt+Shift+drag, or a two-finger twist. The north arrow always shows grid north.
 - **Service register** (**Services…** in the Layers panel): each layer's service type, owner and overhead flag.
   - Values come from object data where present (OWNER / SERVICE / QL attributes or `KEY=VALUE` XDATA), otherwise they're guessed from the layer name (e.g. `GAS-MULTINET` → Gas, Multinet Gas; `OH`, `OVERHEAD`, `AERIAL` → overhead).
@@ -59,7 +61,7 @@ Working:
   - Layers can be marked **not a service** in the Services table (survey points, fences, contours…).
 - **Depths** (**Open feature survey**):
   - **What it reads:** a feature survey DWG/DXF (or 12d) with levels across the site. Levels come from 3D points, spot-height blocks (RL/LEVEL attribute or insertion level) and 3D string vertices. Level text is used only if there are hardly any 3D levels.
-  - **Layers:** layers named like inverts, pipes, cables, overhead wires or roofs are left out by default. Every layer can be ticked or unticked in the **Feature survey** panel.
+  - **Layers:** layers named like inverts, pipes, cables, overhead wires or roofs are left out by default. Every layer can be ticked or unticked under **Feature survey** in the Layers section.
   - **Surface at a callout point:**
     1. a surveyed level within 0.30 m;
     2. otherwise linear interpolation on the TIN, if the triangle's 3 points are all within 5 m;
@@ -159,7 +161,7 @@ Benchmark: on a synthetic survey with 104,000 objects (`python3 scripts/make_str
 
 ## Roadmap
 
-1. ✅ Display DWG utility data on imagery, and draw work areas (rectangle, rotated, free-form)
+1. ✅ Display DWG utility data on imagery, and draw work areas (rectangle, free-form)
 2. ✅ Map rotation
 3. ✅ Service register: owner, type and overhead per layer, unknowns highlighted
 4. ✅ Box schedule: services within 10 m, with RLs at crossings / closest points

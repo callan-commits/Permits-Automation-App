@@ -4,7 +4,7 @@ import type { PlanKind, PrintoutResult } from '../print/printout';
 import { fitsOnSheet, rowsForPlan } from '../print/planRules';
 import type { ScheduleRow } from '../services/scheduleModel';
 import { esc } from './panels';
-import { INSERT_RL, INSERT_SERVICE, needsService } from '../print/callouts';
+import { INSERT_RL } from '../print/callouts';
 
 export class PrintDialog {
   private dialog: HTMLDialogElement;
@@ -25,45 +25,14 @@ export class PrintDialog {
     const data = this.getBox(boxId);
     if (!data) return;
     const { box, rows } = data;
-    const svc = rowsForPlan(rows, 'services');
     const oh = rowsForPlan(rows, 'overheads');
-    // One callout per service, at its shallowest crossing.
-    const pts = (rs: ScheduleRow[]) => rs.filter((r) => r.rls.length).length;
-    const noRl = (rs: ScheduleRow[]) => rs.filter((r) => r.rls.length && !r.rls[Math.min(r.calloutIndex, r.rls.length - 1)].text).length;
-    const toDo = (rs: ScheduleRow[]) => rs.filter((r) => !r.excluded && r.rls.length && needsService(r.info)).length;
-    const noSurface = (rs: ScheduleRow[]) => rs.filter((r) => !r.excluded && r.needs.surface).length;
-    const notes = (rs: ScheduleRow[]) =>
-      [
-        toDo(rs) ? `${toDo(rs)} to complete (yellow)` : '',
-        noRl(rs) ? `${noRl(rs)} without an RL` : '',
-        noSurface(rs) ? `${noSurface(rs)} surface${noSurface(rs) === 1 ? '' : 's'} to find manually` : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
-    const depths = rows.some((r) => r.rls.some((p) => p.surface));
     const fit = fitsOnSheet(box.ring, this.rotation());
-    const deg = Math.round(((this.rotation() * 180) / Math.PI) * 10) / 10;
     this.dialog.innerHTML = `
-      <form method="dialog" class="dlg-head"><h2>A3 printout at 1:300: ${esc(box.name)}</h2><button class="btn small" value="close">✕</button></form>
+      <form method="dialog" class="dlg-head"><h2>A3 printout: ${esc(box.name)}</h2><button class="btn small" value="close">✕</button></form>
       <div class="dlg-body print-body">
-        <p class="muted">The sheet is centred on the box. It uses the map's current rotation (${deg}°), background imagery and visible layers.
-        Callouts are editable PDF annotations: move them, resize them or change the text in Bluebeam or Acrobat.
-        There is one callout per service: where it crosses the box (at the shallowest crossing if it crosses more than once), or at its closest point.
-        Banks of parallel services (same owner, type and QL, laid together) get one callout, e.g. <b>4x Jemena Elec</b>, at the shallowest of them.
-        Each callout names the owner and asset type (e.g. <b>VicTrack Comms</b>), from the survey or from what you entered in the schedule, then the RL.
-        Services with no owner say <b>${INSERT_SERVICE}</b> and are highlighted yellow for you to complete.
-        To fill them in first, open the box's <b>Schedule</b> and enter the owner against each S number.
-        The page is calibrated, so PDF measuring tools read metres.</p>
-        ${
-          depths
-            ? '<p class="muted">Callouts also give the <b>surface</b> (from the feature survey) and the <b>depth</b> (surface − RL) at the called-out point. Where no surface was found it says <b>[find manually]</b> and the callout is highlighted yellow.</p>'
-            : '<p class="muted">No feature survey loaded: callouts give the RL only. Use <b>Open feature survey</b> to add the surface and depth.</p>'
-        }
-        ${fit.fits ? '' : `<p class="svc-unknown">⚠ The box (${fit.boxW.toFixed(1)} × ${fit.boxH.toFixed(1)} m on the sheet) is bigger than one A3 sheet at 1:300 (${fit.sheetW.toFixed(0)} × ${fit.sheetH.toFixed(0)} m). Parts of it will be cut off. Try rotating the map (Align to box) or splitting the box.</p>`}
-        <label class="check"><input type="checkbox" class="pk-services" checked /> <b>Services plan</b>: ${svc.length} service${svc.length === 1 ? '' : 's'}, ${pts(svc)} callout${pts(svc) === 1 ? '' : 's'}${notes(svc) ? ` <span class="svc-unknown">(${notes(svc)})</span>` : ''}</label>
-        <label class="check"><input type="checkbox" class="pk-overheads" ${oh.length ? 'checked' : 'disabled'} /> <b>Overheads plan</b>: ${
-          oh.length ? `${oh.length} overhead service${oh.length === 1 ? '' : 's'}, ${pts(oh)} callout${pts(oh) === 1 ? '' : 's'}` : '<span class="muted">no overhead services within 10 m</span>'
-        }</label>
+        ${fit.fits ? '' : `<p class="svc-unknown">⚠ The box is bigger than one A3 sheet at 1:300, so parts of it will be cut off. Try Align to box, or split the box.</p>`}
+        <label class="check"><input type="checkbox" class="pk-services" checked /> Services plan</label>
+        <label class="check"><input type="checkbox" class="pk-overheads" ${oh.length ? 'checked' : 'disabled'} /> Overheads plan${oh.length ? '' : ' <span class="muted">(none within 10 m)</span>'}</label>
         <div class="box-actions"><button type="button" class="btn primary pk-go">Create PDF${oh.length ? 's' : ''}</button></div>
         <div class="pk-status muted"></div>
         <div class="pk-results"></div>

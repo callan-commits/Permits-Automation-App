@@ -117,13 +117,11 @@ basemapSelect.addEventListener('change', () => setBasemap(basemapSelect.value as
 
 const drawButtons: Record<Exclude<DrawMode, 'none'>, HTMLButtonElement> = {
   rect: $<HTMLButtonElement>('draw-rect'),
-  rotated: $<HTMLButtonElement>('draw-rotated'),
   polygon: $<HTMLButtonElement>('draw-polygon'),
 };
 const HINTS: Record<DrawMode, string> = {
   none: '',
   rect: 'Click two opposite corners (or click-drag). Esc to cancel.',
-  rotated: 'Click two points along one edge, then a third to set the width. Esc to cancel.',
   polygon: 'Click each corner. Finish: click the first corner, double-click or press Enter. Backspace undoes a corner, Esc cancels.',
 };
 for (const [mode, btn] of Object.entries(drawButtons) as [Exclude<DrawMode, 'none'>, HTMLButtonElement][]) {
@@ -230,7 +228,7 @@ function showDrawing(d: CadDrawing) {
   refreshLayers();
   if (feature) renderFeature();
   inspected = null;
-  renderFeatureInfo($('feature-info'), null);
+  renderFeatureInfo($('inspect-info'), null);
   updateServiceNotice();
   renderBoxes();
   if (d.focusExtent) map.getView().fit(d.focusExtent, { padding: [40, 40, 40, 40], maxZoom: 21 });
@@ -274,7 +272,7 @@ function renderFeature() {
     return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   })();
   renderFeaturePanel(
-    $('feature-info'),
+    $('feature-survey-info'),
     feature && {
       name: feature.name,
       used: feature.model.size,
@@ -442,7 +440,7 @@ const scheduleDialog = new ScheduleDialog(
     const f = row.entry.run.primary;
     utilities.highlight(f);
     inspected = f;
-    renderFeatureInfo($('feature-info'), f, row.info);
+    renderFeatureInfo($('inspect-info'), f, row.info);
     map.getView().animate({ center: row.entry.points[0].at, duration: 250 });
   },
   () => renderBoxes(),
@@ -519,7 +517,7 @@ register.onChange(() => {
   utilities.setOverheadTest((layer) => register.isOverhead(layer));
   updateServiceNotice();
   renderBoxes();
-  if (inspected) renderFeatureInfo($('feature-info'), inspected, register.resolve(inspected));
+  if (inspected) renderFeatureInfo($('inspect-info'), inspected, register.resolve(inspected));
 });
 
 // ---- feature inspection ----
@@ -534,7 +532,7 @@ map.on('singleclick', (e) => {
   hit ??= utilities.hitTest(e.coordinate as [number, number], map.getView().getResolution() ?? 1);
   utilities.highlight(hit);
   inspected = hit;
-  renderFeatureInfo($('feature-info'), hit, hit ? register.resolve(hit) : undefined);
+  renderFeatureInfo($('inspect-info'), hit, hit ? register.resolve(hit) : undefined);
 });
 
 // ---- status bar ----

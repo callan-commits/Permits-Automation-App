@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { boxDimensions, nearbyByLayer, polygonToLineDistance, rectangleFromBaseline, signedOffset } from '../src/analysis/geometry';
+import { boxDimensions, nearbyByLayer, polygonToLineDistance } from '../src/analysis/geometry';
 import type { CadFeature, XY } from '../src/cad/types';
 import { checkExtentLooksLikeMga, toLonLat } from '../src/geo/crs';
 import proj4 from 'proj4';
 
-describe('rotated box', () => {
-  it('builds a rectangle from a baseline and width', () => {
-    const r = rectangleFromBaseline([0, 0], [10, 0], 4);
-    expect(r).toEqual([[0, 0], [10, 0], [10, 4], [0, 4], [0, 0]]);
-    const d = boxDimensions(r);
+describe('box dimensions', () => {
+  it('measures a box', () => {
+    // 10 m x 4 m, long side due east.
+    const d = boxDimensions([[0, 0], [10, 0], [10, 4], [0, 4], [0, 0]]);
     expect(d.length).toBe(10);
     expect(d.width).toBe(4);
     expect(d.area).toBe(40);
     expect(d.bearing).toBe(90);
-  });
-
-  it('measures signed offsets', () => {
-    expect(signedOffset([0, 0], [10, 0], [3, 2])).toBe(2);
-    expect(signedOffset([0, 0], [10, 0], [3, -2])).toBe(-2);
   });
 });
 
