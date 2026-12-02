@@ -49,6 +49,7 @@ export class PrintDialog {
         <p class="muted">The sheet is centred on the box. It uses the map's current rotation (${deg}°), background imagery and visible layers.
         Callouts are editable PDF annotations: move them, resize them or change the text in Bluebeam or Acrobat.
         There is one callout per service: where it crosses the box (at the shallowest crossing if it crosses more than once), or at its closest point.
+        Banks of parallel services (same owner, type and QL, laid together) get one callout, e.g. <b>4x Jemena Elec</b>, at the shallowest of them.
         Each callout names the owner and asset type (e.g. <b>VicTrack Comms</b>), from the survey or from what you entered in the schedule, then the RL.
         Services with no owner say <b>${INSERT_SERVICE}</b> and are highlighted yellow for you to complete.
         To fill them in first, open the box's <b>Schedule</b> and enter the owner against each S number.

@@ -126,7 +126,7 @@ export function renderBoxList(
               ? `<table class="card-sched">${rows
                   .slice(0, CARD_ROWS)
                   .map((r) => {
-                    const desc = describeService(r.info);
+                    const desc = `${r.bank ? `${r.bank.members.length}x ` : ''}${describeService(r.info)}`;
                     const unknown = r.needs.type || r.needs.owner;
                     const rl = rlText(r);
                     return `<tr><td class="mono">${r.id}</td>

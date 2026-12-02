@@ -13,6 +13,9 @@
  * symbols are never joined. Nothing is moved: crossing points and RLs are still worked out on
  * each piece with its own levels.
  *
+ * QL sections: a QL-A pothole drawn as a short section of a QL-B cable doesn't split it. The QL-B parts
+ * either side are joined into one service (one callout), and the section is scheduled on its own.
+ *
  * Drain obverts: where an obvert line runs along an invert line (COLLOCATED_SHARE of its length
  * within COLLOCATED_TOLERANCE), only the invert is scheduled; obvert-only drains are kept.
  *
@@ -25,7 +28,7 @@
  */
 import type { CadDrawing, CadFeature, CadText, XY } from '../cad/types';
 import { RL_FIELDS } from '../services/dictionary';
-import { dataValue, infoFromData } from '../services/register';
+import { dataValue, guessFromLayerName, infoFromData } from '../services/register';
 import {
   boxDimensions,
   closestBetweenSegments,
@@ -75,6 +78,8 @@ export interface Run {
   parentKey?: string;
   /** An obvert line lying on an invert line: left out of the schedule (the invert is used). */
   coveredByInvert?: boolean;
+  /** Sections of another QL (e.g. a QL-A pothole) passed over to keep this service whole. */
+  bridged?: number;
 }
 
 export type Relation = 'crosses' | 'inside' | 'near';
@@ -286,6 +291,127 @@ export function joinRuns(runs: Run[], signature: (run: Run) => string | null = s
   return out;
 }
 
+/** QL of a line piece: from its data, else from its layer name ("UT Rail UG QL A"). */
+function qlOf(run: Run): string | null {
+  return infoFromData(run.primary.meta).ql ?? guessFromLayerName(run.layer).ql;
+}
+const QL_IN_NAME = /(^|[^A-Z0-9])QL[\s_-]*[A-D](?![A-Z0-9])/gi;
+/** Same service apart from the QL: owner, type and layer with any "QL x" removed. */
+function bridgeIdentity(run: Run): string {
+  const i = infoFromData(run.primary.meta);
+  return [run.layer.replace(QL_IN_NAME, '$1').replace(/\s+/g, ' ').trim().toUpperCase(), i.owner ?? '', i.type ?? ''].join('\u0001');
+}
+/** Start and end of a line run (a joined run: where its first piece starts and its last piece ends). */
+function runEnds(run: Run): [XY, XY] | null {
+  const coordsOf = (f: CadFeature) => (f.kind === 'line' ? f.coords : null);
+  if (run.pieces) {
+    const first = coordsOf(run.features[0]);
+    const last = coordsOf(run.features[run.features.length - 1]);
+    if (!first || !last) return null;
+    const r0 = run.reversed?.[0] ?? false;
+    const r1 = run.reversed?.[run.features.length - 1] ?? false;
+    return [r0 ? first[first.length - 1] : first[0], r1 ? last[0] : last[last.length - 1]];
+  }
+  const c = coordsOf(run.primary);
+  return c && c.length >= 2 ? [c[0], c[c.length - 1]] : null;
+}
+/** A run as a chain of pieces with their directions (a single piece is a chain of one). */
+function asChain(run: Run): { pieces: Run[]; reversed: boolean[] } {
+  return run.pieces ? { pieces: run.pieces, reversed: run.reversed ?? run.pieces.map(() => false) } : { pieces: [run], reversed: [false] };
+}
+
+/**
+ * A QL-A pothole doesn't split a QL-B service: where a run of one QL is broken by a section of a better
+ * QL (A is better than B, B than C...) of the same service (same owner and type, same layer apart from any "QL x" in its name),
+ * the two parts either side are joined into one service, passing over the section. The section stays a
+ * separate service with its own callout. Returns the runs with each bridged pair merged; `stats.bridged`
+ * counts the sections passed over.
+ */
+export function bridgeQlSections(runs: Run[], stats: { bridged: number } = { bridged: 0 }): Run[] {
+  let current = runs;
+  for (let pass = 0; pass < 20; pass++) {
+    const ends: { run: number; end: 0 | 1; at: XY }[] = [];
+    const sig = current.map((r) => (r.pieces ? (r.primary.kind === 'line' && !r.block ? serviceSignature({ ...r, features: [r.primary], pieces: undefined }) : null) : serviceSignature(r)));
+    current.forEach((r, i) => {
+      if (sig[i] === null) return;
+      const e = runEnds(r);
+      if (e) ends.push({ run: i, end: 0, at: e[0] }, { run: i, end: 1, at: e[1] });
+    });
+    const tol = JOINT_TOLERANCE;
+    const cellOf = (p: XY) => `${Math.round(p[0] / tol)},${Math.round(p[1] / tol)}`;
+    const grid = new Map<string, number[]>();
+    ends.forEach((e, k) => (grid.get(cellOf(e.at)) ?? grid.set(cellOf(e.at), []).get(cellOf(e.at))!).push(k));
+    const near = (k: number): number[] => {
+      const p = ends[k].at;
+      const out: number[] = [];
+      const gx = Math.round(p[0] / tol);
+      const gy = Math.round(p[1] / tol);
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (const j of grid.get(`${gx + dx},${gy + dy}`) ?? [])
+            if (ends[j].run !== ends[k].run && Math.hypot(ends[j].at[0] - p[0], ends[j].at[1] - p[1]) <= tol) out.push(j);
+      return out;
+    };
+    const ql = current.map((r, i) => (sig[i] === null ? null : qlOf(r)));
+    const identity = current.map((r, i) => (sig[i] === null ? '' : bridgeIdentity(r)));
+    const used = new Set<number>();
+    const merges: { a: { run: number; end: 0 | 1 }; b: { run: number; end: 0 | 1 } }[] = [];
+    for (let k = 0; k < ends.length; k += 2) {
+      const p = ends[k].run;
+      if (!ql[p]) continue;
+      // Other QLs of the same service at each end of the section, with nothing else of theirs there.
+      const side = (endIdx: number) =>
+        near(endIdx).filter((j) => {
+          const r = ends[j].run;
+          // Only a better QL passes over a worse one (a QL-A pothole within a QL-B cable), never the reverse.
+          if (!ql[r] || ql[p]! >= ql[r]! || identity[r] !== identity[p] || used.has(r)) return false;
+          // The joint must be a plain one: the service doesn't carry on in its own QL there.
+          return !near(j).some((o) => o !== endIdx && sig[ends[o].run] === sig[r]);
+        });
+      const s0 = side(k);
+      const s1 = side(k + 1);
+      const pair = s0.flatMap((a) => s1.filter((b) => ends[a].run !== ends[b].run && sig[ends[a].run] === sig[ends[b].run]).map((b) => [a, b] as const))[0];
+      if (!pair) continue;
+      const [a, b] = pair;
+      used.add(ends[a].run);
+      used.add(ends[b].run);
+      merges.push({ a: { run: ends[a].run, end: ends[a].end }, b: { run: ends[b].run, end: ends[b].end } });
+    }
+    if (!merges.length) break;
+    stats.bridged += merges.length;
+    const merged = new Set<number>();
+    const out: Run[] = [];
+    for (const { a, b } of merges) {
+      // First part runs towards the section (its joined end last); second part away from it.
+      const ca = asChain(current[a.run]);
+      const cb = asChain(current[b.run]);
+      const first = a.end === 1 ? ca : { pieces: [...ca.pieces].reverse(), reversed: [...ca.reversed].reverse().map((r) => !r) };
+      const second = b.end === 0 ? cb : { pieces: [...cb.pieces].reverse(), reversed: [...cb.reversed].reverse().map((r) => !r) };
+      const pieces = [...first.pieces, ...second.pieces].map((p) => ({ ...p, parentKey: undefined as string | undefined }));
+      const key = `J:${pieces.map((p) => p.key).sort()[0]}`;
+      for (const p of pieces) p.parentKey = key;
+      const longest = pieces.reduce((x, y) => (lineLength(y.primary) > lineLength(x.primary) ? y : x));
+      out.push({
+        key,
+        layer: pieces[0].layer,
+        features: pieces.map((p) => p.primary),
+        primary: longest.primary,
+        bbox: [Math.min(...pieces.map((p) => p.bbox[0])), Math.min(...pieces.map((p) => p.bbox[1])), Math.max(...pieces.map((p) => p.bbox[2])), Math.max(...pieces.map((p) => p.bbox[3]))],
+        pieces,
+        reversed: [...first.reversed, ...second.reversed],
+        bridged: (current[a.run].bridged ?? 0) + (current[b.run].bridged ?? 0) + 1,
+      });
+      merged.add(a.run);
+      merged.add(b.run);
+    }
+    current.forEach((r, i) => {
+      if (!merged.has(i)) out.push(r);
+    });
+    current = out;
+  }
+  return current;
+}
+
 function lineLength(f: CadFeature): number {
   if (f.kind !== 'line') return 0;
   let n = 0;
@@ -343,17 +469,18 @@ export function markCollocatedObverts(runs: Run[], ext: BBox): number {
 export class ScheduleEngine {
   readonly runs: Run[];
   /** Number of line pieces joined into longer services, and obverts left out for their inverts. */
-  readonly stats: { joined: number; services: number; obvertsCovered: number };
+  readonly stats: { joined: number; services: number; obvertsCovered: number; qlBridged: number };
   private index: SpatialGrid<Run>;
   private labels: SpatialGrid<{ text: CadText; value: number }>;
 
   constructor(drawing: CadDrawing) {
     const separate = buildRuns(drawing);
-    this.runs = joinRuns(separate);
+    const bridge = { bridged: 0 };
+    this.runs = bridgeQlSections(joinRuns(separate), bridge);
     const joined = this.runs.filter((r) => r.pieces);
     const ext = drawing.focusExtent ?? drawing.extent ?? [0, 0, 1, 1];
     const covered = markCollocatedObverts(this.runs, drawing.extent ?? ext);
-    this.stats = { joined: joined.reduce((n, r) => n + r.pieces!.length, 0), services: joined.length, obvertsCovered: covered };
+    this.stats = { joined: joined.reduce((n, r) => n + r.pieces!.length, 0), services: joined.length, obvertsCovered: covered, qlBridged: bridge.bridged };
     this.index = new SpatialGrid<Run>(ext, 20);
     for (const r of this.runs) this.index.insert(r.bbox, r);
     this.labels = new SpatialGrid(ext, 10);

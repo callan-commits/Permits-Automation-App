@@ -7,7 +7,8 @@
  */
 import { SCHEDULE_RADIUS } from '../analysis/schedule';
 import { OWNERS, SERVICE_TYPES } from '../services/dictionary';
-import { type ScheduleEdits, type ScheduleRow, rlText } from '../services/scheduleModel';
+import { NEIGHBOUR_GAP } from '../analysis/banks';
+import { type ScheduleEdits, type ScheduleRow, describeService, rlText, rowForService, rowKeys } from '../services/scheduleModel';
 import type { PermitCheck } from '../permits/evaluate';
 import { esc, permitReason } from './panels';
 
@@ -37,6 +38,8 @@ export class ScheduleDialog {
   private popup: Window | null = null;
   private boxId: number | null = null;
   private geometry: Geometry | null = loadGeometry();
+  /** Rows ticked for grouping by hand (row keys), for the box showing. */
+  private picked = new Set<string>();
 
   constructor(
     private edits: ScheduleEdits,
@@ -79,6 +82,7 @@ export class ScheduleDialog {
   }
 
   open(boxId: number): void {
+    if (boxId !== this.boxId) this.picked.clear();
     this.boxId = boxId;
     if (this.isPoppedOut) {
       this.render();
@@ -216,7 +220,10 @@ export class ScheduleDialog {
     if (popped) this.popup!.document.title = `${data.name}: services schedule – Calvillo`;
     const { name, rows, permits, ruleCount } = data;
     const needing = rows.filter((r) => !r.excluded && (r.needs.type || r.needs.owner || r.needs.rl)).length;
+    for (const k of [...this.picked]) if (!rows.some((r) => r.key === k)) this.picked.delete(k);
     const scrollTop = target.querySelector('.dlg-body')?.scrollTop ?? 0;
+    // Keep bank member lists open across re-renders.
+    const openBanks = new Set([...target.querySelectorAll<HTMLDetailsElement>('tr[data-key] details.bank-members[open]')].map((d) => d.closest('tr')!.dataset.key!));
     target.innerHTML = `
       <div class="dlg-head" title="${popped ? '' : 'Drag to move. Resize from the bottom-right corner.'}">
         <h2>${esc(name)}: services within ${SCHEDULE_RADIUS} m</h2>
@@ -235,12 +242,16 @@ export class ScheduleDialog {
       Untick <i>Include</i> to leave a service off the plan. Click a row's ID to show it on the map.
       Pieces of one service that meet end to end are joined into one row (same layer, owner, type and QL); use <i>Split</i> if a join is wrong.
       Each service gets one callout on the printout, at its shallowest crossing.
+      Services of the same owner, type and QL laid side by side (within ${NEIGHBOUR_GAP * 1000} mm of each other, running together) are found as a <i>bank</i> and called out once, e.g. “4x VicTrack Comms”, at the shallowest of them; use <i>Split</i> if a bank is wrong.
+      To group services yourself, tick them in the ID column and press <i>Group ticked</i>.
       With a feature survey loaded, the callout also gives the ground surface there and the depth (surface − RL); the shallowest crossing is then the one with the smallest depth. Where no surface is found, enter it by hand.
       The owner and type you enter here are used on the printout callouts (e.g. “VicTrack Comms”); services left without an owner print as “[insert service]”, highlighted yellow.
       ${needing ? `<br><b class="svc-unknown">${needing} service${needing === 1 ? '' : 's'} need${needing === 1 ? 's' : ''} input.</b>` : ''}</p>
       ${this.permits(permits, ruleCount, rows)}${
         rows.length
-          ? `<table class="svc-table sched-table">
+          ? `<div class="sch-group-bar"><button type="button" class="btn small sch-group" ${this.picked.size > 1 ? '' : 'disabled'} title="Call the ticked services out together, e.g. “3x Telstra Comms”">Group ticked${this.picked.size ? ` (${this.picked.size})` : ''}</button>
+            <span class="muted">Tick two or more services to group them into one callout.</span></div>
+          <table class="svc-table sched-table">
           <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th>Details / layer</th><th>Where</th><th class="num">Distance</th><th>RL</th><th>Surface / depth</th><th>Include</th></tr></thead>
           <tbody>${rows.map((r) => this.row(r)).join('')}</tbody></table>`
           : '<p class="muted">No services within this distance of the box.</p>'
@@ -248,36 +259,69 @@ export class ScheduleDialog {
       <datalist id="sched-type-options">${SERVICE_TYPES.map((t) => `<option value="${esc(t.name)}">`).join('')}</datalist>
       <datalist id="sched-owner-options">${OWNERS.map((o) => `<option value="${esc(o.name)}">`).join('')}</datalist>`;
     const body = target.querySelector<HTMLElement>('.dlg-body')!;
+    for (const k of openBanks) body.querySelector<HTMLDetailsElement>(`tr[data-key="${CSS.escape(k)}"] details.bank-members`)?.setAttribute('open', '');
     body.scrollTop = scrollTop;
     target.querySelector('.sch-close')!.addEventListener('click', () => this.close());
     target.querySelector('.sch-popout')?.addEventListener('click', () => this.popOut());
     target.querySelector('.sch-dock')?.addEventListener('click', () => this.dock());
     if (!popped) this.enableDrag(target.querySelector<HTMLElement>('.dlg-head')!);
+    target.querySelector('.sch-group')?.addEventListener('click', () => {
+      const chosen = rows.filter((r) => this.picked.has(r.key));
+      if (chosen.length < 2) return;
+      // A new group id; banks ticked bring all their members.
+      const id = `M${Date.now().toString(36)}`;
+      this.picked.clear();
+      this.edits.setMany(chosen.flatMap(rowKeys), { group: id });
+    });
     for (const tr of body.querySelectorAll<HTMLTableRowElement>('tr[data-key]')) {
       const key = tr.dataset.key!;
       const row = rows.find((r) => r.key === key)!;
+      // A bank's owner, type and Include apply to all its members; its RL and surface to the one called out.
+      const keys = rowKeys(row);
+      const calledKey = row.bank ? row.bank.members[row.bank.leader].key : key;
+      tr.querySelector<HTMLInputElement>('.sch-pick')!.addEventListener('change', (e) => {
+        if ((e.target as HTMLInputElement).checked) this.picked.add(key);
+        else this.picked.delete(key);
+        this.render();
+      });
       tr.querySelector<HTMLInputElement>('.sch-type')!.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
-        this.edits.set(key, { type: v || undefined });
+        this.edits.setMany(keys, { type: v || undefined });
       });
       tr.querySelector<HTMLInputElement>('.sch-owner')!.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
-        this.edits.set(key, { owner: v || undefined });
+        this.edits.setMany(keys, { owner: v || undefined });
       });
       tr.querySelector<HTMLInputElement>('.sch-rl')!.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
         const computed = rlText(row);
-        this.edits.set(key, { rl: v && v !== computed ? v : undefined });
+        this.edits.set(calledKey, { rl: v && v !== computed ? v : undefined });
       });
       tr.querySelector<HTMLInputElement>('.sch-use')!.addEventListener('change', (e) =>
-        this.edits.set(key, { excluded: !(e.target as HTMLInputElement).checked }),
+        this.edits.setMany(keys, { excluded: !(e.target as HTMLInputElement).checked }),
       );
       tr.querySelector<HTMLButtonElement>('.sch-show')!.addEventListener('click', () => this.onShowRow(row));
       tr.querySelector<HTMLInputElement>('.sch-surface')?.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
-        this.edits.set(key, { surface: v && Number.isFinite(parseFloat(v)) ? String(parseFloat(v)) : undefined });
+        this.edits.set(calledKey, { surface: v && Number.isFinite(parseFloat(v)) ? String(parseFloat(v)) : undefined });
       });
-      tr.querySelector('.sch-surface-clear')?.addEventListener('click', () => this.edits.set(key, { surface: undefined }));
+      tr.querySelector('.sch-surface-clear')?.addEventListener('click', () => this.edits.set(calledKey, { surface: undefined }));
+      // Banks: split an automatic bank / ungroup a manual one; take one member out; put a split bank back.
+      tr.querySelector('.sch-unbank')?.addEventListener('click', () => {
+        const b = row.bank!;
+        if (b.manual) this.edits.setMany(keys, { group: undefined });
+        else this.edits.setMany(keys, { unbanked: b.id });
+      });
+      for (const btn of tr.querySelectorAll<HTMLButtonElement>('.sch-member-out')) {
+        btn.addEventListener('click', () => {
+          const b = row.bank!;
+          const m = btn.dataset.member!;
+          this.edits.set(m, b.manual ? { group: undefined } : { unbanked: b.id });
+        });
+      }
+      tr.querySelector('.sch-rebank')?.addEventListener('click', () => {
+        if (row.unbankedFrom) this.edits.setMany(this.edits.keysWhere('unbanked', row.unbankedFrom), { unbanked: undefined });
+      });
       tr.querySelector('.sch-split')?.addEventListener('click', () => this.edits.set(key, { split: true }));
       tr.querySelector('.sch-rejoin')?.addEventListener('click', () => row.splitFrom && this.edits.set(row.splitFrom, { split: undefined }));
     }
@@ -286,7 +330,10 @@ export class ScheduleDialog {
   private permits(check: PermitCheck | null, ruleCount: number, rows: ScheduleRow[]): string {
     if (!ruleCount) return '<div class="permit-section"><h3>Permits</h3><span class="muted">No permit rules: open <b>Permit rules</b> in the toolbar to restore them.</span></div>';
     if (!check) return '';
-    const idOf = (key: string) => rows.find((r) => r.key === key && !r.excluded)?.id;
+    const idOf = (key: string) => {
+      const r = rowForService(rows, key);
+      return r && !r.excluded ? r.id : undefined;
+    };
     const ids = (key: string) => (idOf(key) ? ` (${idOf(key)})` : '');
     const required = check.required.length
       ? `<ul>${check.required
@@ -322,30 +369,57 @@ export class ScheduleDialog {
       <div class="src">${depth}<br>${esc(s.detail)}${s.method === 'edit' ? ' <button type="button" class="btn small sch-surface-clear" title="Go back to the feature survey">Clear</button>' : ''}</div></td>`;
   }
 
+  /** Details of a bank: how it was formed, its members (each can be taken out), and Split / Ungroup. */
+  private bankCell(r: ScheduleRow): string {
+    const b = r.bank!;
+    const how = b.manual ? 'grouped by hand' : `parallel, within ${NEIGHBOUR_GAP * 1000} mm`;
+    const members = b.members
+      .map((m, k) => {
+        const rl = m.rls[m.calloutIndex]?.text ?? 'no RL';
+        return `<tr><td>${esc(describeService(m.info))}${m.info.ql ? ` QL${esc(m.info.ql)}` : ''}</td><td class="mono">${esc(rl)}${k === b.leader ? ' <b>(callout)</b>' : ''}</td>
+          <td class="src">${esc(m.entry.run.layer)}</td>
+          <td><button type="button" class="btn small sch-member-out" data-member="${esc(m.key)}" title="Schedule this service on its own">Take out</button></td></tr>`;
+      })
+      .join('');
+    return `<b>Bank of ${b.members.length}</b> <span class="src">(${how})</span>
+      <button type="button" class="btn small sch-unbank" title="${b.manual ? 'Undo the grouping' : 'Schedule these services separately'}">${b.manual ? 'Ungroup' : 'Split'}</button>
+      <details class="bank-members"><summary class="src">Members</summary><table class="svc-table">${members}</table></details>`;
+  }
+
   private row(r: ScheduleRow): string {
     const i = r.info;
     const rl = rlText(r);
     const rlMissing = r.needs.rl && !r.excluded;
-    const rlSrc = r.rls[0]?.source === 'edit' ? RL_SOURCE.edit : [...new Set(r.rls.map((x) => (x.source ? RL_SOURCE[x.source] : 'no RL found')))].join('; ');
+    const bank = r.bank;
+    const called = r.rls[r.calloutIndex];
+    const rlSrc = bank
+      ? `Shallowest of the ${bank.members.length}${called?.source ? `, ${called.source === 'edit' ? RL_SOURCE.edit : RL_SOURCE[called.source]}` : ''}`
+      : r.rls[0]?.source === 'edit'
+        ? RL_SOURCE.edit
+        : [...new Set(r.rls.map((x) => (x.source ? RL_SOURCE[x.source] : 'no RL found')))].join('; ');
     const cell = (cls: string, list: string, value: string | null, missing: boolean) =>
       `<td class="${missing && !r.excluded ? 'needs-input' : ''}"><input class="${cls}" list="${list}" value="${esc(value ?? '')}" placeholder="Unknown: fill in" /></td>`;
     const run = r.entry.run;
     return `<tr data-key="${esc(r.key)}" class="${r.excluded ? 'ignored' : ''}">
-      <td><button type="button" class="btn small sch-show" title="Show on map">${esc(r.id)}</button></td>
+      <td class="sch-id"><input type="checkbox" class="sch-pick" title="Tick to group with other services" ${this.picked.has(r.key) ? 'checked' : ''} /><button type="button" class="btn small sch-show" title="Show on map">${esc(r.id)}</button></td>
       ${cell('sch-type', 'sched-type-options', i.type, r.needs.type)}
       ${cell('sch-owner', 'sched-owner-options', i.owner, r.needs.owner)}
       <td>${i.ql ? `QL${esc(i.ql)}` : '<span class="muted">–</span>'}</td>
-      <td>${i.description ? `${esc(i.description)}<br>` : ''}<span class="src">${esc(run.layer)}${run.block ? ` · ${esc(run.block)}` : ''}${i.overhead ? ' · <b>overhead</b>' : ''}</span>${
+      <td>${bank ? this.bankCell(r) : `${i.description ? `${esc(i.description)}<br>` : ''}<span class="src">${esc(run.layer)}${run.block ? ` · ${esc(run.block)}` : ''}${i.overhead ? ' · <b>overhead</b>' : ''}</span>`}${
+        r.unbankedFrom
+          ? `<div class="src">Taken out of a bank <button type="button" class="btn small sch-rebank" title="Put the services split from this bank back together">Re-group</button></div>`
+          : ''
+      }${
         r.joinedPieces > 1
-          ? `<div class="src">Joined from ${r.joinedPieces} pieces <button type="button" class="btn small sch-split" title="Schedule the pieces separately">Split</button></div>`
+          ? `<div class="src">Joined from ${r.joinedPieces} pieces${run.bridged ? ` (over ${run.bridged} section${run.bridged === 1 ? '' : 's'} of another QL, scheduled separately)` : ''} <button type="button" class="btn small sch-split" title="Schedule the pieces separately">Split</button></div>`
           : r.splitFrom
             ? `<div class="src">Piece of a split service <button type="button" class="btn small sch-rejoin" title="Join the pieces back into one service">Re-join</button></div>`
             : ''
       }</td>
-      <td>${WHERE[r.entry.relation]}${r.rls.length > 1 ? ` (${r.rls.length}×)` : ''}</td>
+      <td>${WHERE[r.entry.relation]}${!bank && r.rls.length > 1 ? ` (${r.rls.length}×)` : ''}</td>
       <td class="num">${r.entry.distance === 0 ? '0.00 m' : `${r.entry.distance.toFixed(2)} m`}</td>
       <td class="${rlMissing ? 'needs-input' : ''}"><input class="sch-rl" value="${esc(rl)}" placeholder="No RL found: enter" /><div class="src">${esc(rlSrc)}${
-        r.rls.length > 1 && r.rls[r.calloutIndex]?.text ? `<br>Printout: ${esc(r.rls[r.calloutIndex].text!)} (shallowest)` : ''
+        !bank && r.rls.length > 1 && r.rls[r.calloutIndex]?.text ? `<br>Printout: ${esc(r.rls[r.calloutIndex].text!)} (shallowest)` : ''
       }</div></td>
       ${this.surfaceCell(r)}
       <td class="oh-cell"><input type="checkbox" class="sch-use" ${r.excluded ? '' : 'checked'} /></td>

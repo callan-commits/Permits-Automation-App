@@ -45,6 +45,14 @@ Working:
     - At a branch, only the straight-on pair is joined.
     - Nothing is moved: RLs still come from each piece's own levels.
     - **Split** / **Re-join** in the schedule undo or redo a join.
+    - **QL sections (potholes):** a section of better QL within a service (e.g. a QL-A pothole on a QL-B cable) doesn't split it. The QL-B parts either side stay one service with one callout; the QL-A section gets its own callout.
+  - **Banks of parallel services:** cables or conduits laid together (e.g. 4 electrical conduits in one trench) get one row and one callout, e.g. **4x Jemena Elec**, at the shallowest of them.
+    - Found per box, within its 10 m zone. Two services run together where, every 0.5 m along one, the other is within **150 mm** and heading the same way (within **15°**). Both are measured locally, so services that curve together still match.
+    - They must run together for at least **2 m** and for **80%** of the length either has in the zone, so services that only cross, touch or briefly pass close aren't grouped.
+    - Neighbours chain into a bank, so a bank can be wider than 150 mm. A bank wider than **1.0 m** is split at its widest gap.
+    - Only the same type and QL chain. The bank is called out once per owner: unknown-owner cables in a VicTrack bank print as a yellow **7x [insert service] Signalling** next to **5x VicTrack Signalling**. Entering the owner on the bank row applies it to every member.
+    - **Split** a bank, or **Take out** one member (under **Members**); **Re-group** puts them back.
+    - **Group by hand:** tick services in the ID column and press **Group ticked** to call them out together; **Ungroup** undoes it.
   - **Drain obverts:** an obvert running along an invert (80% of its length within 0.3 m) is left out, and the invert is used.
   - Map markers (S1, S2…) show where each RL applies, with a dashed line showing the gap for services that don't cross. While a schedule is open, the markers are for that box.
   - **The schedule opens in a floating panel**, so the map stays usable alongside it. The map shifts so the box isn't hidden behind the panel. Drag the panel by its title bar and resize it from the bottom-right corner; it reopens where you left it. **⧉ Pop out** moves it into its own browser window (e.g. on a second screen). Edits and **Show on map** clicks there update the app, and **Back to app** docks it again. The browser must allow pop-ups for the site.

@@ -91,7 +91,7 @@ describe('schedule with joined services', () => {
 
   it('one row per service, with the crossings in order and RLs from each piece', () => {
     const engine = new ScheduleEngine(drawing(pieces()));
-    expect(engine.stats).toEqual({ joined: 4, services: 1, obvertsCovered: 0 });
+    expect(engine.stats).toEqual({ joined: 4, services: 1, obvertsCovered: 0, qlBridged: 0 });
     const entries = engine.compute(BOX);
     expect(entries).toHaveLength(1);
     expect(entries[0].relation).toBe('crosses');
@@ -191,5 +191,60 @@ describe('drain inverts and obverts', () => {
       ]),
     );
     expect(engine.stats.obvertsCovered).toBe(1);
+  });
+});
+
+describe('QL sections (potholes) do not split a service', () => {
+  const QLA = { ...VT, QUALITY_LEVEL: 'QL-A' };
+  const rowsOf = (fs: CadFeature[], edits = new ScheduleEdits()) => scheduleRows(new ScheduleEngine(drawing(fs)), new ServiceRegister(memory()), edits, BOX);
+
+  it('a QL-A section of a QL-B cable gives one QL-B service (one callout) and a QL-A one', () => {
+    const fs = [
+      line('Comms', [[-8, 2], [4, 2]], [30.0, 30.4], VT),
+      line('Comms', [[4, 2], [5, 2]], [30.42, 30.44], QLA), // pothole
+      line('Comms', [[5, 2], [18, 2]], [30.4, 31.0], VT),
+    ];
+    const engine = new ScheduleEngine(drawing(fs));
+    expect(engine.stats.qlBridged).toBe(1);
+    const rows = rowsOf(fs);
+    expect(rows.map((r) => [r.info.ql, r.joinedPieces, r.entry.run.bridged ?? 0]).sort()).toEqual([['A', 1, 0], ['B', 2, 1]]);
+    const specs = calloutSpecs(rows, (g) => g, () => '#ff0000');
+    expect(specs).toHaveLength(2);
+    expect(specs.map((s) => s.lines[1].slice(-3)).sort()).toEqual(['QLA', 'QLB']);
+  });
+
+  it('works with the QL in the layer name, pieces drawn either way, and several potholes', () => {
+    const fs = [
+      line('UT Comms UG QL B', [[-8, 2], [2, 2]], [30, 30.2], { OWNER: 'VicTrack' }),
+      line('UT Comms UG QL A', [[2, 2], [3, 2]], [30.2, 30.2], { OWNER: 'VicTrack' }),
+      line('UT Comms UG QL B', [[7, 2], [3, 2]], [30.4, 30.3], { OWNER: 'VicTrack' }), // drawn backwards
+      line('UT Comms UG QL A', [[7, 2], [8, 2]], [30.4, 30.4], { OWNER: 'VicTrack' }),
+      line('UT Comms UG QL B', [[8, 2], [18, 2]], [30.4, 31], { OWNER: 'VicTrack' }),
+    ];
+    const rows = rowsOf(fs);
+    const b = rows.filter((r) => r.info.ql === 'B');
+    expect(b).toHaveLength(1);
+    expect(b[0].joinedPieces).toBe(3);
+    expect(b[0].entry.points.map((p) => p.at)).toEqual([[0, 2], [10, 2]]);
+    expect(rows.filter((r) => r.info.ql === 'A')).toHaveLength(2);
+  });
+
+  it('a worse QL never passes over a better one (QL-B between two QL-A parts stays a service)', () => {
+    const fs = [line('Comms', [[-8, 2], [4, 2]], [30, 30.4], QLA), line('Comms', [[4, 2], [5, 2]], [30.4, 30.4], VT), line('Comms', [[5, 2], [18, 2]], [30.4, 31], QLA)];
+    expect(new ScheduleEngine(drawing(fs)).stats.qlBridged).toBe(0);
+  });
+
+  it('does not pass over a section of a different service, or join different services either side', () => {
+    const other = { ...QLA, OWNER: 'Telstra' };
+    expect(rowsOf([line('Comms', [[-8, 2], [4, 2]], [30, 30.4], VT), line('Comms', [[4, 2], [5, 2]], [30.4, 30.4], other), line('Comms', [[5, 2], [18, 2]], [30.4, 31], VT)]).filter((r) => r.info.ql === 'B')).toHaveLength(2);
+    expect(rowsOf([line('Comms', [[-8, 2], [4, 2]], [30, 30.4], VT), line('Comms', [[4, 2], [5, 2]], [30.4, 30.4], QLA), line('Comms', [[5, 2], [18, 2]], [30.4, 31], { ...VT, OWNER: 'Telstra' })]).filter((r) => r.info.ql === 'B')).toHaveLength(2);
+  });
+
+  it('Split gives back the separate pieces', () => {
+    const fs = [line('Comms', [[-8, 2], [4, 2]], [30, 30.4], VT), line('Comms', [[4, 2], [5, 2]], [30.4, 30.4], QLA), line('Comms', [[5, 2], [18, 2]], [30.4, 31], VT)];
+    const edits = new ScheduleEdits();
+    const key = rowsOf(fs, edits).find((r) => r.info.ql === 'B')!.key;
+    edits.set(key, { split: true });
+    expect(rowsOf(fs, edits).filter((r) => r.info.ql === 'B').map((r) => r.splitFrom)).toEqual([key, key]);
   });
 });

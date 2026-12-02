@@ -166,6 +166,13 @@ select { max-width: 175px; }
 .card-sched td:nth-child(2) { width: 100%; }
 .sched-table td.num, .sched-table th.num { text-align: right; white-space: nowrap; }
 .sched-table .sch-rl { min-width: 120px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.sched-table td.sch-id { white-space: nowrap; }
+.sched-table td.sch-id .sch-pick { margin: 0 4px 0 0; vertical-align: middle; }
+.sch-group-bar { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.sch-group-bar .btn[disabled] { opacity: 0.5; cursor: default; }
+.bank-members { margin-top: 4px; }
+.bank-members table { margin-top: 4px; font-size: 12px; }
+.bank-members td { padding: 2px 6px; }
 .schedule-dialog { width: min(1250px, 96vw); }
 /* Schedule as a floating panel: the map stays usable; drag by the title bar, resize from the corner. */
 .schedule-panel { position: fixed; inset: auto; margin: 0; z-index: 40; display: none; flex-direction: column; overflow: hidden; resize: both;
