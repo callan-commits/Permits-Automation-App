@@ -1,6 +1,6 @@
 {
   "name": "permits-automation-app",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Automates ground penetration permit preparation on rail infrastructure jobs",
   "scripts": {
     "dev": "vite",

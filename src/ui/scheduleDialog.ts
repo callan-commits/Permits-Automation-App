@@ -13,13 +13,20 @@ import type { PermitCheck } from '../permits/evaluate';
 import { esc, permitReason } from './panels';
 
 const RL_SOURCE: Record<string, string> = {
-  '3D line': 'from the line’s 3D levels',
+  '3D line': 'interpolated',
   elevation: 'from the object’s elevation',
   attribute: 'from an RL attribute',
   label: 'from a nearby RL label',
   edit: 'your edit',
 };
-const WHERE: Record<string, string> = { crosses: 'Crosses box', inside: 'Inside box', near: 'Near' };
+/** How the surface was found, in a word or two (the full detail is in the tooltip). */
+const SURFACE_METHOD: Record<string, string> = {
+  point: 'surveyed point',
+  tin: 'interpolated',
+  average: 'averaged',
+  none: 'not found',
+  edit: 'entered',
+};
 
 const GEOMETRY_KEY = 'calvillo.schedulePanel.v1';
 const POPUP_NAME = 'calvillo-schedule';
@@ -252,7 +259,7 @@ export class ScheduleDialog {
           ? `<div class="sch-group-bar"><button type="button" class="btn small sch-group" ${this.picked.size > 1 ? '' : 'disabled'} title="Call the ticked services out together, e.g. “3x Telstra Comms”">Group ticked${this.picked.size ? ` (${this.picked.size})` : ''}</button>
             <span class="muted">Tick two or more services to group them into one callout.</span></div>
           <table class="svc-table sched-table">
-          <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th>Details / layer</th><th>Where</th><th class="num">Distance</th><th>RL</th><th>Surface / depth</th><th>Include</th></tr></thead>
+          <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th class="num">Distance</th><th>RL</th><th>Surface / depth</th><th>Include</th><th>Details / layer</th></tr></thead>
           <tbody>${rows.map((r) => this.row(r)).join('')}</tbody></table>`
           : '<p class="muted">No services within this distance of the box.</p>'
       }</div>
@@ -359,14 +366,15 @@ export class ScheduleDialog {
       return `<td><input class="sch-surface" value="" placeholder="Enter, or load a feature survey" /><div class="src">No feature survey loaded</div></td>`;
     }
     const value = s.value === null ? '' : s.value.toFixed(3);
+    // One line: depth and how the surface was found; the full explanation is in the tooltip.
     const depth =
       p.depth === null || p.depth === undefined
-        ? 'Depth: needs the surface and RL'
+        ? 'Depth –'
         : p.depth < 0
-          ? `<b class="svc-unknown">Depth: ${p.depth.toFixed(3)} (service above the surface: check)</b>`
-          : `<b>Depth: ${p.depth.toFixed(3)}</b>`;
+          ? `<b class="svc-unknown" title="Service above the surface: check">Depth ${p.depth.toFixed(3)}</b>`
+          : `<b>Depth ${p.depth.toFixed(3)}</b>`;
     return `<td class="${r.needs.surface && !r.excluded ? 'needs-input' : ''}"><input class="sch-surface" value="${esc(value)}" placeholder="Not found: enter" title="Ground surface at the called-out point" />
-      <div class="src">${depth}<br>${esc(s.detail)}${s.method === 'edit' ? ' <button type="button" class="btn small sch-surface-clear" title="Go back to the feature survey">Clear</button>' : ''}</div></td>`;
+      <div class="src sch-surface-note" title="${esc(s.detail)}">${depth} · ${SURFACE_METHOD[s.method] ?? esc(s.method)}${s.method === 'edit' ? ' <button type="button" class="btn small sch-surface-clear" title="Go back to the feature survey">Clear</button>' : ''}</div></td>`;
   }
 
   /** Details of a bank: how it was formed, its members (each can be taken out), and Split / Ungroup. */
@@ -405,6 +413,12 @@ export class ScheduleDialog {
       ${cell('sch-type', 'sched-type-options', i.type, r.needs.type)}
       ${cell('sch-owner', 'sched-owner-options', i.owner, r.needs.owner)}
       <td>${i.ql ? `QL${esc(i.ql)}` : '<span class="muted">–</span>'}</td>
+      <td class="num">${r.entry.distance === 0 ? '0.00 m' : `${r.entry.distance.toFixed(2)} m`}</td>
+      <td class="${rlMissing ? 'needs-input' : ''}"><input class="sch-rl" value="${esc(rl)}" placeholder="No RL found: enter" /><div class="src">${esc(rlSrc)}${
+        !bank && r.rls.length > 1 && r.rls[r.calloutIndex]?.text ? `<br>Printout: ${esc(r.rls[r.calloutIndex].text!)} (shallowest)` : ''
+      }</div></td>
+      ${this.surfaceCell(r)}
+      <td class="oh-cell"><input type="checkbox" class="sch-use" ${r.excluded ? '' : 'checked'} /></td>
       <td>${bank ? this.bankCell(r) : `${i.description ? `${esc(i.description)}<br>` : ''}<span class="src">${esc(run.layer)}${run.block ? ` · ${esc(run.block)}` : ''}${i.overhead ? ' · <b>overhead</b>' : ''}</span>`}${
         r.unbankedFrom
           ? `<div class="src">Taken out of a bank <button type="button" class="btn small sch-rebank" title="Put the services split from this bank back together">Re-group</button></div>`
@@ -416,13 +430,6 @@ export class ScheduleDialog {
             ? `<div class="src">Piece of a split service <button type="button" class="btn small sch-rejoin" title="Join the pieces back into one service">Re-join</button></div>`
             : ''
       }</td>
-      <td>${WHERE[r.entry.relation]}${!bank && r.rls.length > 1 ? ` (${r.rls.length}×)` : ''}</td>
-      <td class="num">${r.entry.distance === 0 ? '0.00 m' : `${r.entry.distance.toFixed(2)} m`}</td>
-      <td class="${rlMissing ? 'needs-input' : ''}"><input class="sch-rl" value="${esc(rl)}" placeholder="No RL found: enter" /><div class="src">${esc(rlSrc)}${
-        !bank && r.rls.length > 1 && r.rls[r.calloutIndex]?.text ? `<br>Printout: ${esc(r.rls[r.calloutIndex].text!)} (shallowest)` : ''
-      }</div></td>
-      ${this.surfaceCell(r)}
-      <td class="oh-cell"><input type="checkbox" class="sch-use" ${r.excluded ? '' : 'checked'} /></td>
     </tr>`;
   }
 }
