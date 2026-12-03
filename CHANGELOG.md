@@ -10,6 +10,14 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.14.0 (3 Dec 2026)
+
+- **Site imagery:** the project's own aerial capture (SPA AWP 10 MARS1, 4 Nov 2026, 7 cm per pixel, GDA2020 / MGA zone 55) is now built into the app, and it's the default imagery.
+  - **No reprojection:** it's in the map's own grid. The georeferencing comes from the delivered world file and lines up with the 0008 survey.
+  - **Stored as tiles:** 2,746 tiles of 512 px (113 MB) in `public/imagery/site/`, cut with `scripts/tile_site_imagery.py`. Areas outside the flight area aren't stored, and the map leaves them dark.
+  - **Printouts** use it too.
+- **Imagery menu:** Site imagery (default), Esri World Imagery, or None. OpenStreetMap has been removed. Everyone starts on the site imagery, and the app then remembers your choice.
+
 ## v0.13.0 (3 Dec 2026)
 
 - **Offset dimensions on the printout:** services that don't cross the box can show their offset from it: a dimension line from the box outline to the service, with an editable label such as **0.85 m**.

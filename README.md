@@ -18,7 +18,10 @@ Working:
     - Each 12d model becomes a layer, and each string's attributes become its object data. Owner, service type and QL are read from `OWNER` / `TYPE` / `QUALITY_LEVEL`, or VicTrack's `VT_UTL_OWNER` etc.
     - Lines keep their 3D levels, and arcs, circles and single-point strings are drawn. A positive 12d radius is a clockwise arc.
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
-- **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Free imagery (Esri World Imagery) or OpenStreetMap is reprojected to fit. Drawing coordinates are never altered.
+- **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Drawing coordinates are never altered. The **Imagery** menu offers:
+  - **Site imagery (4 Nov 2026)**, the default: the project's 7 cm aerial capture (SPA AWP 10 MARS1), served with the app. It covers about 4.7 × 4.8 km around the site; outside the flight area the map is dark.
+  - **Esri World Imagery**, reprojected to fit.
+  - **None** (dark background).
 - **Side panel**, top to bottom:
   - **Boxes:** a card per work area.
   - **Selected feature:** details of the utility clicked on the map, in a framed box.
@@ -136,7 +139,7 @@ src/
     loader.ts      Main-thread wrapper around the worker
   geo/crs.ts       MGA2020 / MGA94 definitions, GDA94->GDA2020 transform, sanity checks
   map/
-    basemaps.ts    Imagery sources (swap in Nearmap/Vicmap here later)
+    basemaps.ts    Imagery sources: the site imagery tile pyramid, Esri World Imagery
     utilityLayer.ts  Styling, layer visibility, CAD-scaled text labels
     boxTool.ts     Draw / select / move / delete boxes
   analysis/geometry.ts  Box dimensions, polygon-to-line distances, nearby utilities
@@ -157,11 +160,11 @@ Benchmark: on a synthetic survey with 104,000 objects (`python3 scripts/make_str
 
 ## Notes and limitations
 
-- **Accuracy**: boxes and distances are calculated in MGA grid coordinates, straight from the survey, so they are not affected by imagery alignment. Free imagery is only accurate to a few metres. GDA2020 is treated as WGS84, a difference of under 0.5 m. Use the imagery for context, not for measuring.
+- **Accuracy**: boxes and distances are calculated in MGA grid coordinates, straight from the survey, so they are not affected by imagery alignment. The site imagery is in MGA2020 Zone 55 and lines up with the surveys; Esri imagery is only accurate to a few metres. GDA2020 is treated as WGS84, a difference of under 0.5 m. Use the imagery for context, not for measuring.
 - **DWG support**: LibreDWG reads most DWG versions, but some drawings may fail or lose objects. If a file won't open, save it as DXF from Civil 3D/AutoCAD. Not yet drawn: 3D solids, MLINE, tolerances, raster images and xrefs.
 - **Local site grids**: if the coordinates don't look like MGA, the app warns. A site-grid transformation would need adding.
 - **Licensing**: LibreDWG is GPL-3.0. That is fine for internal use, but distributing the app to others would require it to be released under the GPL (or the DWG reader swapped for a commercial one).
-- **Imagery**: Esri World Imagery is used for development under Esri's terms. For production, use a licensed source (e.g. Nearmap or Vicmap Basemaps).
+- **Imagery**: Esri World Imagery is used under Esri's terms. The site imagery is in `public/imagery/site/` as 512 px JPEG tiles (2,746 tiles, 113 MB), cut from the delivered JPEG and world file with `scripts/tile_site_imagery.py`. To replace it with a newer capture, run the script on the new zip and update `SITE_IMAGERY` in `src/map/basemaps.ts`. The repo and site are public, so the imagery can be viewed and downloaded by anyone with the link.
 
 ## Roadmap
 
