@@ -1,5 +1,6 @@
 /** Schedule rows for a work area: geometry (ScheduleEngine) + service info (register) + user edits. */
 import { type BankCandidate, findBanks } from '../analysis/banks';
+import { type PermitRule, ownerMatchesRule } from '../permits/rules';
 import type { SurfaceModel, SurfaceResult } from '../analysis/surface';
 import type { RlSource, ScheduleEngine, ScheduleEntry } from '../analysis/schedule';
 import { SCHEDULE_RADIUS, formatRl } from '../analysis/schedule';
@@ -21,6 +22,28 @@ export interface RowEdit {
   group?: string;
   /** Taken out of an automatically found bank (the bank's id), so it is scheduled on its own. */
   unbanked?: string;
+  /** Offset dimension on the printout, set by hand: shown or hidden (else the default applies). */
+  offset?: 'show' | 'hide';
+}
+
+/** Offsets within this distance are shown on the printout by default, m. */
+export const OFFSET_DEFAULT_WITHIN = 1;
+
+/**
+ * The horizontal offset from the box outline to a service that doesn't cross it (or lie inside it),
+ * for dimensioning on the printout.
+ */
+export interface RowOffset {
+  /** Closest point on the box outline. */
+  from: XY;
+  /** Closest point on the service. */
+  to: XY;
+  /** Horizontal distance, m. */
+  distance: number;
+  /** Whether the printout shows it (the user's choice, else the default). */
+  shown: boolean;
+  /** Why it is shown by default (e.g. "triggers PTW", "within 1 m"); null if it isn't. */
+  reason: string | null;
 }
 
 /** A bank of services called out together ("4x VicTrack Comms"). */
@@ -72,6 +95,8 @@ export interface ScheduleRow {
   bank?: RowBank;
   /** A service taken out of an automatic bank: the bank's id, to put it back. */
   unbankedFrom?: string | null;
+  /** Offset from the box to the service; null where it crosses the box or lies inside it. */
+  offset: RowOffset | null;
 }
 
 /** Edits to schedule rows, remembered per drawing in the browser. */
@@ -143,6 +168,8 @@ export function scheduleRows(
   radius = SCHEDULE_RADIUS,
   /** The feature survey's surface, when one is loaded: gives surface levels and depths. */
   surface: SurfaceModel | null = null,
+  /** Permit rules: offsets of services that trigger a permit are shown on the printout by default. */
+  rules: PermitRule[] = [],
 ): ScheduleRow[] {
   const entries = engine.compute(
     ring,
@@ -191,6 +218,7 @@ export function scheduleRows(
       joinedPieces: entry.run.pieces?.length ?? 1,
       splitFrom: entry.run.parentKey ?? null,
       unbankedFrom: edit.unbanked ?? null,
+      offset: offsetOf(entry, info.owner, edit, rules),
     };
   });
   const grouped = groupBanks(rows, edits, ring, radius);
@@ -247,6 +275,21 @@ function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radiu
   return out;
 }
 
+/**
+ * Offset of a service that doesn't cross the box or lie inside it: shown on the printout by default
+ * when the service triggers a permit (its owner has a rule and it is within the rule's distance) or
+ * is within OFFSET_DEFAULT_WITHIN; the user's tick in the schedule overrides that.
+ */
+function offsetOf(entry: ScheduleRow['entry'], owner: string | null, edit: RowEdit, rules: PermitRule[]): RowOffset | null {
+  if (entry.relation !== 'near' || !entry.points[0]) return null;
+  const p = entry.points[0];
+  const d = entry.distance;
+  const trigger = rules.find((r) => r.permit.trim() && Number.isFinite(r.distance) && ownerMatchesRule(owner, r) && d <= r.distance + 1e-6);
+  const reason = trigger ? `triggers ${trigger.permit.trim()}` : d <= OFFSET_DEFAULT_WITHIN + 1e-6 ? `within ${OFFSET_DEFAULT_WITHIN} m` : null;
+  const shown = edit.offset === 'show' ? true : edit.offset === 'hide' ? false : reason !== null;
+  return { from: p.onBox, to: p.at, distance: d, shown, reason };
+}
+
 /** One row standing for a bank: callout from the shallowest member, with the members' shared details. */
 function bankRow(id: string, manual: boolean, members: ScheduleRow[]): ScheduleRow {
   // Each member's own called-out point; the bank's callout is the shallowest of them.
@@ -275,6 +318,8 @@ function bankRow(id: string, manual: boolean, members: ScheduleRow[]): ScheduleR
     joinedPieces: 1,
     splitFrom: null,
     bank: { id, manual, members, leader },
+    // Offset to the nearest member, if none of them crosses the box or lies inside it.
+    offset: members.every((m) => m.offset) ? members.reduce((a, b) => (b.offset!.distance < a.offset!.distance ? b : a)).offset : null,
   };
 }
 

@@ -11,6 +11,7 @@
 import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFFont, type PDFRef, StandardFonts, rgb } from 'pdf-lib';
 import type { XY } from '../cad/types';
 import { CALLOUT_FONT_SIZE, CALLOUT_LEADING, CALLOUT_PAD, type PlacedCallout, type Rect } from './callouts';
+import { OFFSET_FONT_SIZE, type PlacedOffset } from './offsets';
 import type { Frame } from './sheet';
 
 export interface PrintoutInput {
@@ -18,6 +19,8 @@ export interface PrintoutInput {
   /** Map image layers, drawn in order to fill the frame (e.g. imagery JPEG, then linework PNG). */
   images: { bytes: Uint8Array; type: 'jpg' | 'png' }[];
   callouts: PlacedCallout[];
+  /** Offset dimensions from the work area to nearby services. */
+  offsets?: PlacedOffset[];
   /** Work area outline in page points (closed ring). */
   workArea: XY[];
   workAreaName: string;
@@ -199,6 +202,12 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
   annots.push(ctx.register(textBoxAnnot(ctx, { rect: legend.entry, text: LEGEND_EXCAVATION, font, fontRef, fontKey: 'Helv', size: LEGEND_TEXT_SIZE, bold: false, align: 'left', now, subject: 'Legend entry' })));
   annots.push(ctx.register(swatchAnnot(ctx, legend.swatch, now)));
 
+  // Offset dimensions: a line from the box to the service, and an editable label.
+  for (const o of input.offsets ?? []) {
+    annots.push(ctx.register(offsetLineAnnot(ctx, o, now)));
+    annots.push(ctx.register(textBoxAnnot(ctx, { rect: o.label, text: o.text, font, fontRef, fontKey: 'Helv', size: OFFSET_FONT_SIZE, bold: false, align: 'center', now, subject: 'Offset' })));
+  }
+
   // Callouts
   for (const c of input.callouts) {
     annots.push(ctx.register(calloutAnnot(ctx, c, font, fontRef, now)));
@@ -302,6 +311,72 @@ function calloutAnnot(ctx: PDFDocument['context'], c: PlacedCallout, font: PDFFo
     // Not part of the standard: lets a later version of this app find its own callouts.
     PA_Key: PDFHexString.fromText(c.key),
     PA_Colour: PDFString.of(hex(c.color)),
+  });
+}
+
+/** Dimension lines shorter than this (pt) get end ticks instead of arrowheads, which wouldn't fit. */
+const ARROW_MIN_LENGTH = 12;
+
+/**
+ * An offset dimension line (Line annotation, movable in a PDF editor): black on a thin white halo so it
+ * reads over imagery, with filled arrowheads at both ends, or end ticks when it is too short for them.
+ */
+function offsetLineAnnot(ctx: PDFDocument['context'], o: PlacedOffset, now: string) {
+  const [a, b] = [o.from, o.to];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  const n: XY = [-u[1], u[0]];
+  const arrows = len >= ARROW_MIN_LENGTH;
+  const head = 4;
+  const half = 1.6;
+  const tick = 3;
+  const P = (p: XY) => `${fmtNum(p[0])} ${fmtNum(p[1])}`;
+  const ends: string[] = [];
+  if (arrows) {
+    // Filled heads pointing at the box outline and at the service.
+    for (const [tip, dir] of [
+      [a, -1],
+      [b, 1],
+    ] as const) {
+      const base: XY = [tip[0] - dir * u[0] * head, tip[1] - dir * u[1] * head];
+      ends.push(`${P(tip)} m ${P([base[0] + n[0] * half, base[1] + n[1] * half])} l ${P([base[0] - n[0] * half, base[1] - n[1] * half])} l h f`);
+    }
+  } else {
+    for (const p of [a, b]) ends.push(`${P([p[0] + n[0] * tick, p[1] + n[1] * tick])} m ${P([p[0] - n[0] * tick, p[1] - n[1] * tick])} l S`);
+  }
+  const line = `${P(a)} m ${P(b)} l S`;
+  const content = [
+    'q 1 J 1 j',
+    // White halo under everything.
+    `1 1 1 RG 1 1 1 rg 2.2 w ${line}`,
+    arrows ? ends.map((e) => e.replace(/ h f$/, ' h B')).join('\n') : ends.join('\n'),
+    'Q q 1 J 1 j 0 0 0 RG 0 0 0 rg 0.7 w',
+    line,
+    ends.join('\n'),
+    'Q',
+  ].join('\n');
+  const xs = [a[0], b[0]];
+  const ys = [a[1], b[1]];
+  const rect = [Math.min(...xs) - 6, Math.min(...ys) - 6, Math.max(...xs) + 6, Math.max(...ys) + 6];
+  const ap = ctx.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: rect });
+  return ctx.obj({
+    Type: 'Annot',
+    Subtype: 'Line',
+    Rect: rect,
+    L: [a[0], a[1], b[0], b[1]],
+    LE: arrows ? ['ClosedArrow', 'ClosedArrow'] : ['Butt', 'Butt'],
+    C: [0, 0, 0],
+    IC: [0, 0, 0],
+    BS: { Type: 'Border', W: 0.7, S: 'S' },
+    Contents: PDFHexString.fromText(`Offset ${o.text}`),
+    Subj: PDFHexString.fromText('Offset'),
+    T: PDFHexString.fromText(AUTHOR),
+    NM: PDFHexString.fromText(uid()),
+    CreationDate: PDFString.of(now),
+    M: PDFString.of(now),
+    F: 4,
+    AP: { N: ctx.register(ap) },
+    PA_Key: PDFHexString.fromText(o.key),
   });
 }
 

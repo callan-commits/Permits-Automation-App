@@ -244,22 +244,13 @@ export class ScheduleDialog {
         </span>
       </div>
       <div class="dlg-body">
-      <p class="muted dlg-intro">RLs are given where each service crosses the box outline, or at its closest point if it doesn't cross.
-      “~” marks a level not surveyed to QL-A. <b class="needs">Highlighted</b> cells need your input. Type over any value to correct it.
-      Untick <i>Include</i> to leave a service off the plan. Click a row's ID to show it on the map.
-      Pieces of one service that meet end to end are joined into one row (same layer, owner, type and QL); use <i>Split</i> if a join is wrong.
-      Each service gets one callout on the printout, at its shallowest crossing.
-      Services of the same owner, type and QL laid side by side (within ${NEIGHBOUR_GAP * 1000} mm of each other, running together) are found as a <i>bank</i> and called out once, e.g. “4x VicTrack Comms”, at the shallowest of them; use <i>Split</i> if a bank is wrong.
-      To group services yourself, tick them in the ID column and press <i>Group ticked</i>.
-      With a feature survey loaded, the callout also gives the ground surface there and the depth (surface − RL); the shallowest crossing is then the one with the smallest depth. Where no surface is found, enter it by hand.
-      The owner and type you enter here are used on the printout callouts (e.g. “VicTrack Comms”); services left without an owner print as “[insert service]”, highlighted yellow.
-      ${needing ? `<br><b class="svc-unknown">${needing} service${needing === 1 ? '' : 's'} need${needing === 1 ? 's' : ''} input.</b>` : ''}</p>
+      <p class="muted dlg-intro">Fill in <b class="needs">highlighted</b> cells${needing ? ` (${needing} service${needing === 1 ? '' : 's'})` : ''}; click an ID to show it on the map; <i>Offset</i> adds the distance to the printout.</p>
       ${this.permits(permits, ruleCount, rows)}${
         rows.length
           ? `<div class="sch-group-bar"><button type="button" class="btn small sch-group" ${this.picked.size > 1 ? '' : 'disabled'} title="Call the ticked services out together, e.g. “3x Telstra Comms”">Group ticked${this.picked.size ? ` (${this.picked.size})` : ''}</button>
             <span class="muted">Tick two or more services to group them into one callout.</span></div>
           <table class="svc-table sched-table">
-          <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th class="num">Distance</th><th>RL</th><th>Surface / depth</th><th>Include</th><th>Details / layer</th></tr></thead>
+          <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th class="num">Distance</th><th title="Show the offset from the box on the printout">Offset</th><th>RL</th><th>Surface / depth</th><th>Include</th><th>Details / layer</th></tr></thead>
           <tbody>${rows.map((r) => this.row(r)).join('')}</tbody></table>`
           : '<p class="muted">No services within this distance of the box.</p>'
       }</div>
@@ -308,6 +299,12 @@ export class ScheduleDialog {
         this.edits.setMany(keys, { excluded: !(e.target as HTMLInputElement).checked }),
       );
       tr.querySelector<HTMLButtonElement>('.sch-show')!.addEventListener('click', () => this.onShowRow(row));
+      // Offset on the printout: a tick that matches the default clears the override.
+      tr.querySelector<HTMLInputElement>('.sch-offset')?.addEventListener('change', (e) => {
+        const on = (e.target as HTMLInputElement).checked;
+        const byDefault = row.offset!.reason !== null;
+        this.edits.setMany(keys, { offset: on === byDefault ? undefined : on ? 'show' : 'hide' });
+      });
       tr.querySelector<HTMLInputElement>('.sch-surface')?.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();
         this.edits.set(calledKey, { surface: v && Number.isFinite(parseFloat(v)) ? String(parseFloat(v)) : undefined });
@@ -414,6 +411,11 @@ export class ScheduleDialog {
       ${cell('sch-owner', 'sched-owner-options', i.owner, r.needs.owner)}
       <td>${i.ql ? `QL${esc(i.ql)}` : '<span class="muted">–</span>'}</td>
       <td class="num">${r.entry.distance === 0 ? '0.00 m' : `${r.entry.distance.toFixed(2)} m`}</td>
+      <td class="oh-cell">${
+        r.offset
+          ? `<input type="checkbox" class="sch-offset" ${r.offset.shown ? 'checked' : ''} title="${esc(`Show the ${r.offset.distance.toFixed(2)} m offset on the printout${r.offset.reason ? ` (ticked by default: ${r.offset.reason})` : ''}`)}" />`
+          : '<span class="muted" title="Crosses the box or lies inside it: no offset">–</span>'
+      }</td>
       <td class="${rlMissing ? 'needs-input' : ''}"><input class="sch-rl" value="${esc(rl)}" placeholder="No RL found: enter" /><div class="src">${esc(rlSrc)}${
         !bank && r.rls.length > 1 && r.rls[r.calloutIndex]?.text ? `<br>Printout: ${esc(r.rls[r.calloutIndex].text!)} (shallowest)` : ''
       }</div></td>
