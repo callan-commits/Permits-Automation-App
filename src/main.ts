@@ -7,7 +7,7 @@ import type TileLayer from 'ol/layer/Tile';
 import { loadCadFile } from './cad/loader';
 import type { CadDrawing, CadFeature } from './cad/types';
 import { checkExtentLooksLikeMga, projection, registerCrs } from './geo/crs';
-import { BASEMAPS, type BasemapId, createBasemapLayer } from './map/basemaps';
+import { BASEMAPS, type BasemapId, DEFAULT_BASEMAP, createBasemapLayer } from './map/basemaps';
 import { BoxTool, type DrawMode } from './map/boxTool';
 import { UtilityLayers } from './map/utilityLayer';
 import { boxDimensions } from './analysis/geometry';
@@ -53,7 +53,8 @@ const store = {
 
 /** Calvillo works in one grid only: MGA2020 Zone 55 (GDA2020). */
 const crsCode = 'EPSG:7855';
-let basemapId = (BASEMAPS.some((b) => b.id === store.get('basemap')) ? store.get('basemap') : 'esri-imagery') as BasemapId;
+// Stored under a new key from v0.14.0, so everyone starts on the site imagery.
+let basemapId = (BASEMAPS.some((b) => b.id === store.get('imagery')) ? store.get('imagery') : DEFAULT_BASEMAP) as BasemapId;
 let drawing: CadDrawing | null = null;
 
 // ---- map ----
@@ -99,7 +100,7 @@ function setBasemap(id: BasemapId) {
     map.getLayers().insertAt(0, basemapLayer);
   }
   basemapId = id;
-  store.set('basemap', id);
+  store.set('imagery', id);
 }
 setBasemap(basemapId);
 

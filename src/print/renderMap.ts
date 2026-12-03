@@ -8,7 +8,7 @@ import type BaseLayer from 'ol/layer/Base';
 import type TileSource from 'ol/source/Tile';
 import type { XY } from '../cad/types';
 import { projection } from '../geo/crs';
-import { type BasemapId, createBasemapLayer } from '../map/basemaps';
+import { type BasemapId, createBasemapLayer, siteImageryReady } from '../map/basemaps';
 import type { Frame } from './sheet';
 
 export interface RenderedMap {
@@ -34,6 +34,8 @@ export async function renderMapImage(opts: {
   timeoutMs?: number;
 }): Promise<RenderedMap> {
   const { frame } = opts;
+  // The site imagery needs its tile list before its layer can ask for tiles.
+  if (opts.basemap === 'site') await siteImageryReady();
   const div = document.createElement('div');
   // Off-screen but laid out at full size, so OpenLayers renders every pixel.
   Object.assign(div.style, { position: 'fixed', left: '-100000px', top: '0', width: `${frame.widthPx}px`, height: `${frame.heightPx}px` });
