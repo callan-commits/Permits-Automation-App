@@ -10,6 +10,16 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.13.0 (3 Dec 2026)
+
+- **Offset dimensions on the printout:** services that don't cross the box can show their offset from it: a dimension line from the box outline to the service, with an editable label such as **0.85 m**.
+  - **Choosing:** a new **Offset** column in the schedule has a tickbox per service.
+  - **Ticked by default:** services that trigger a permit (e.g. VicTrack within 5 m) and services within 1 m.
+  - **No offset:** services that cross the box or lie inside it.
+  - **Banks:** a bank uses its nearest member, and its tick applies to all members.
+  - **On the sheet:** the label sits just inside the work area beside the line where there's room, otherwise beside the line or beyond the service, and never over another label, a callout or the legend. Short dimensions get end ticks instead of arrowheads. The line and label can be moved or edited in a PDF editor.
+- **Schedule intro** cut to one line.
+
 ## v0.12.0 (2 Dec 2026)
 
 Tidier services schedule.

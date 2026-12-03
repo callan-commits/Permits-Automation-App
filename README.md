@@ -38,7 +38,8 @@ Working:
   - Overhead services are drawn dashed.
 - **Box schedule**: for each box, every service within 10 m (box card summary, plus **Open schedule** for the full table):
   - **RL**: at each crossing of the box outline, or at the service's closest point if it doesn't cross. **Distance** is horizontal from the box outline (0 m if crossing or inside).
-  - **Columns**, left to right: ID, Service type, Owner, QL, Distance, RL, Surface / depth, Include, Details / layer.
+  - **Columns**, left to right: ID, Service type, Owner, QL, Distance, Offset, RL, Surface / depth, Include, Details / layer.
+  - **Offset**: tick to dimension the service's offset from the box on the printout. It's ticked by default when the service triggers a permit (its owner has a rule and it's within the rule's distance) or is within 1 m. Services that cross the box or lie inside it have no offset.
   - Under the RL, its source is noted in a word or two (e.g. "interpolated" from the line's 3D levels). Under the surface, the depth and how the surface was found go on one line, e.g. "Depth 1.198 · interpolated"; hover for the full detail.
   - **RLs**, best source first: the line's own 3D levels interpolated at that exact point, the object's elevation, an RL attribute, then a nearby "RL 12.345" text label. The source is shown, and a level of exactly 0 counts as not set.
   - "~" marks levels not surveyed to QL-A, as on existing markups.
@@ -79,6 +80,7 @@ Working:
   - Alternative owner names are separated by "/" (e.g. `MTM/Metro Trains Melbourne`), and known abbreviations match.
   - Each box card shows the required permits. The schedule explains each trigger (owner, distance, rule, ID) and lists every rule with its nearest asset.
 - **A3 printout at 1:300** (**A3 printout** on a box card): a PDF centred on the box, using the map's rotation, imagery and visible layers.
+  - **Offset dimensions**: for each service ticked under *Offset* in the schedule, a dimension line from the box outline to the service's closest point, with filled arrowheads (or end ticks when it's too short for them), and an editable label such as "0.85 m". The label sits just inside the work area beside the line where there's room, otherwise beside the line or beyond the service, and never over another label, a callout or the legend.
   - **Editable callouts**: standard PDF callout annotations, like those made in Bluebeam or Acrobat, with a coloured leader and an open arrow. There is one per service: at its shallowest crossing (highest RL) if it crosses the box, otherwise at its closest point. Each callout reads "[owner] [asset type]", e.g. "VicTrack Comms", then "RL: ~45.100 QLB" (or "RL: [insert RL]"). The owner and type come from the survey, or from what was entered in the box's schedule against each S number.
     - Services with no owner read "[insert service]".
     - Callouts still to complete are highlighted yellow; the rest are white.

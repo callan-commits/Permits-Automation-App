@@ -393,7 +393,7 @@ $<HTMLInputElement>('labels-toggle').addEventListener('change', (e) => utilities
 // ---- boxes panel ----
 // ---- schedules ----
 function rowsForRing(ring: [number, number][]): ScheduleRow[] | null {
-  return engine ? scheduleRows(engine, register, edits, ring, undefined, feature?.model ?? null) : null;
+  return engine ? scheduleRows(engine, register, edits, ring, undefined, feature?.model ?? null, rules.all()) : null;
 }
 function permitsForRing(ring: [number, number][]) {
   return engine && rules.all().length ? checkPermits(engine, register, edits, ring, rules.all()) : null;

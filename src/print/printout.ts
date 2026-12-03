@@ -6,6 +6,7 @@ import type { UtilityLayers } from '../map/utilityLayer';
 import type { ServiceRegister } from '../services/register';
 import type { ScheduleRow } from '../services/scheduleModel';
 import { type PlacedCallout, calloutSpecs, layoutCallouts, CALLOUT_FONT_SIZE } from './callouts';
+import { OFFSET_FONT_SIZE, type PlacedOffset, layoutOffsets, offsetText } from './offsets';
 import { buildPrintoutPdf, sheetFurniture } from './pdf';
 import { canvasBytes, renderMapImage } from './renderMap';
 import { A3_LANDSCAPE_1_300, frameFor, pixelToPage, printCentre, sheetAxes } from './sheet';
@@ -20,16 +21,17 @@ export interface PrintoutResult {
   bytes: Uint8Array;
   fileName: string;
   callouts: PlacedCallout[];
+  offsets: PlacedOffset[];
   tilesFailed: number;
   timedOut: boolean;
 }
 
-let measureFont: Promise<(t: string) => number> | null = null;
+let measureFont: Promise<(t: string, size?: number) => number> | null = null;
 /** Text width in pt for the callout font (Helvetica), using the same metrics as the PDF. */
-function textMeasurer(): Promise<(t: string) => number> {
+function textMeasurer(): Promise<(t: string, size?: number) => number> {
   measureFont ??= PDFDocument.create()
     .then((d) => d.embedFont(StandardFonts.Helvetica))
-    .then((f) => (t: string) => f.widthOfTextAtSize(t, CALLOUT_FONT_SIZE));
+    .then((f) => (t: string, size = CALLOUT_FONT_SIZE) => f.widthOfTextAtSize(t, size));
   return measureFont;
 }
 
@@ -82,7 +84,19 @@ export async function makePrintout(opts: {
   const specs = calloutSpecs(planRows, toPage, (row) => calloutColour(row.entry.run.primary.color));
   const workArea = opts.box.ring.map(toPage);
   const frameRect = { x: 0, y: frame.spec.pageH - frame.frameH, w: frame.frameW, h: frame.frameH };
-  const callouts = layoutCallouts(specs, frameRect, workArea, await textMeasurer(), sheetFurniture(frame).keepClear);
+  const measure = await textMeasurer();
+  const furnitureClear = sheetFurniture(frame).keepClear;
+  // Offsets ticked in the schedule (services that don't cross the box): placed first, so callouts keep off their labels.
+  const offsets = layoutOffsets(
+    planRows
+      .filter((r) => !r.excluded && r.offset?.shown)
+      .map((r) => ({ key: r.key, from: toPage(r.offset!.from), to: toPage(r.offset!.to), text: offsetText(r.offset!.distance) })),
+    frameRect,
+    (t) => measure(t, OFFSET_FONT_SIZE),
+    furnitureClear,
+    workArea,
+  );
+  const callouts = layoutCallouts(specs, frameRect, workArea, (t) => measure(t), [...furnitureClear, ...offsets.map((o) => o.label)]);
   const n0 = toPage(centre);
   const n1 = toPage([centre[0], centre[1] + 10]);
   opts.onStage?.('Building the PDF…');
@@ -93,6 +107,7 @@ export async function makePrintout(opts: {
       { bytes: await canvasBytes(rendered.overlay, 'png'), type: 'png' },
     ],
     callouts,
+    offsets,
     workArea,
     workAreaName: opts.box.name,
     north: [n1[0] - n0[0], n1[1] - n0[1]],
@@ -106,6 +121,7 @@ export async function makePrintout(opts: {
     bytes,
     fileName: `${safe} - ${opts.kind === 'overheads' ? 'Overheads' : 'Services'} plan 1-300 A3.pdf`,
     callouts,
+    offsets,
     tilesFailed: rendered.tilesFailed,
     timedOut: rendered.timedOut,
   };
