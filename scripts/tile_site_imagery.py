@@ -28,8 +28,8 @@ img = pyvips.Image.new_from_file(jpg, access='sequential')
 shutil.rmtree(out, ignore_errors=True)
 os.makedirs(os.path.dirname(out), exist_ok=True)
 img.dzsave(out, layout='google', tile_size=512, overlap=0, background=[0], suffix='.jpg[Q=80,optimize_coding,strip]')
-for extra in ('blank.png', 'vips-properties.xml'):
-    p = os.path.join(out, extra)
+# libvips also writes a blank tile and its metadata (next to the output folder): not needed.
+for p in (os.path.join(out, 'blank.png'), os.path.join(out, 'vips-properties.xml'), os.path.join(os.path.dirname(out), 'vips-properties.xml')):
     if os.path.exists(p):
         os.remove(p)
 tiles = {}
