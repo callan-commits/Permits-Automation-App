@@ -50,11 +50,13 @@ export class ScheduleDialog {
 
   constructor(
     private edits: ScheduleEdits,
-    private getRows: (boxId: number) => { name: string; rows: ScheduleRow[]; permits: PermitCheck | null; ruleCount: number } | null,
+    private getRows: (boxId: number) => { name: string; rows: ScheduleRow[]; permits: PermitCheck | null; ruleCount: number; deleted: number } | null,
     private onShowRow: (row: ScheduleRow) => void,
     /** Called when the schedule opens, closes or changes box. */
     private onChange: () => void = () => {},
     private toast: (m: string, isError?: boolean) => void = () => {},
+    /** Delete services (keys) from a box's schedule, or bring back all deleted from it. */
+    private deletions: { delete(boxId: number, rows: string[][]): void; restore(boxId: number): void } = { delete() {}, restore() {} },
   ) {
     this.panel = document.createElement('dialog');
     this.panel.className = 'services-dialog schedule-dialog schedule-panel';
@@ -225,7 +227,7 @@ export class ScheduleDialog {
     }
     const popped = this.isPoppedOut;
     if (popped) this.popup!.document.title = `${data.name}: services schedule – Calvillo`;
-    const { name, rows, permits, ruleCount } = data;
+    const { name, rows, permits, ruleCount, deleted: deletedCount } = data;
     const needing = rows.filter((r) => !r.excluded && (r.needs.type || r.needs.owner || r.needs.rl)).length;
     for (const k of [...this.picked]) if (!rows.some((r) => r.key === k)) this.picked.delete(k);
     const scrollTop = target.querySelector('.dlg-body')?.scrollTop ?? 0;
@@ -248,11 +250,13 @@ export class ScheduleDialog {
       ${this.permits(permits, ruleCount, rows)}${
         rows.length
           ? `<div class="sch-group-bar"><button type="button" class="btn small sch-group" ${this.picked.size > 1 ? '' : 'disabled'} title="Call the ticked services out together, e.g. “3x Telstra Comms”">Group ticked${this.picked.size ? ` (${this.picked.size})` : ''}</button>
-            <span class="muted">Tick two or more services to group them into one callout.</span></div>
+            <button type="button" class="btn small sch-delete" ${this.picked.size ? '' : 'disabled'} title="Remove the ticked rows from this schedule, their callouts from the printout and their markers from the map. The services stay in the survey and the permit check.">Delete ticked${this.picked.size ? ` (${this.picked.size})` : ''}</button>
+            ${deletedCount ? `<button type="button" class="btn small sch-restore" title="Bring back the rows deleted from this box's schedule">Restore deleted (${deletedCount})</button>` : ''}
+            <span class="muted">Tick services to group them into one callout, or to delete them.</span></div>
           <table class="svc-table sched-table">
           <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th class="num">Distance</th><th title="Show the offset from the box on the printout">Offset</th><th>RL</th><th>Surface / depth</th><th>Include</th><th>Details / layer</th></tr></thead>
           <tbody>${rows.map((r) => this.row(r)).join('')}</tbody></table>`
-          : '<p class="muted">No services within this distance of the box.</p>'
+          : `<p class="muted">No services within this distance of the box.${deletedCount ? ` <button type="button" class="btn small sch-restore">Restore deleted (${deletedCount})</button>` : ''}</p>`
       }</div>
       <datalist id="sched-type-options">${SERVICE_TYPES.map((t) => `<option value="${esc(t.name)}">`).join('')}</datalist>
       <datalist id="sched-owner-options">${OWNERS.map((o) => `<option value="${esc(o.name)}">`).join('')}</datalist>`;
@@ -270,6 +274,16 @@ export class ScheduleDialog {
       const id = `M${Date.now().toString(36)}`;
       this.picked.clear();
       this.edits.setMany(chosen.flatMap(rowKeys), { group: id });
+    });
+    target.querySelector('.sch-delete')?.addEventListener('click', () => {
+      const chosen = rows.filter((r) => this.picked.has(r.key));
+      if (!chosen.length) return;
+      this.picked.clear();
+      // A bank goes with all its members.
+      if (this.boxId !== null) this.deletions.delete(this.boxId, chosen.map(rowKeys));
+    });
+    target.querySelector('.sch-restore')?.addEventListener('click', () => {
+      if (this.boxId !== null) this.deletions.restore(this.boxId);
     });
     for (const tr of body.querySelectorAll<HTMLTableRowElement>('tr[data-key]')) {
       const key = tr.dataset.key!;

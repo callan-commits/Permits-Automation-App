@@ -110,7 +110,8 @@ export async function makePrintout(opts: {
     workAreaName: opts.box.name,
     north: [n1[0] - n0[0], n1[1] - n0[1]],
     title: `${opts.kind === 'overheads' ? 'OVERHEAD SERVICES' : 'SERVICES'} – ${opts.box.name}`,
-    subtitle: `${opts.sourceName} · services within 10 m${opts.surfaceName ? ` · surface: ${opts.surfaceName}` : ''}`,
+    // Bottom left: the survey file's name only (Callan, 4 Dec).
+    subtitle: opts.sourceName,
     datum: opts.datum,
     printedAt: new Date(),
   });

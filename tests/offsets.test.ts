@@ -7,7 +7,9 @@ import { offsetText, placeOffsets } from '../src/print/offsets';
 import { buildPrintoutPdf } from '../src/print/pdf';
 import { A3_LANDSCAPE_1_300, frameFor } from '../src/print/sheet';
 import { ServiceRegister } from '../src/services/register';
-import { ScheduleEdits, rowKeys, scheduleRows } from '../src/services/scheduleModel';
+import { DeletedRows, ScheduleEdits, rowKeys, scheduleRows } from '../src/services/scheduleModel';
+import { checkPermits } from '../src/permits/evaluate';
+import { calloutSpecs } from '../src/print/callouts';
 
 let n = 0;
 function line(layer: string, coords: XY[], attributes: Record<string, string>): CadFeature {
@@ -65,23 +67,26 @@ describe('offsets in the schedule', () => {
   });
 });
 
-describe('offset captions on the sheet', () => {
+describe('offset length text on the sheet', () => {
   const measure = (t: string) => t.length * 4;
-  it('sits above the middle of the line, reading along it and upright', () => {
-    // Drawn right to left: the caption still reads left to right, above the line.
+  it('sits beside the line on a connector from its middle, reading along it and upright', () => {
+    // Drawn right to left: turned to run left to right, the text above the line.
     const [o] = placeOffsets([{ key: 'a', from: [600, 400], to: [500, 400], text: offsetText(9.45) }], measure);
     expect(o.text).toBe('9.45 m');
+    expect([o.from, o.to]).toEqual([[500, 400], [600, 400]]);
     expect(o.along).toEqual([1, 0]);
-    expect([o.from, o.to]).toEqual([[500, 400], [600, 400]]); // turned to run left to right
-    expect(o.centre[0]).toBeCloseTo(550, 9);
-    expect(o.bounds.y).toBeGreaterThan(400); // wholly above the line
-    // A vertical line drawn downwards reads bottom to top, to the line's left.
+    expect(o.mid).toEqual([550, 400]);
+    expect(o.lead).toBeGreaterThan(0);
+    expect(o.start).toBe(0); // the text runs on from the end of the connector's leg
+    expect(o.bounds.y).toBeGreaterThan(400);
+    expect(o.bounds.x).toBeCloseTo(550, 9);
+    // A vertical line drawn downwards reads bottom to top; its text is to the line's left.
     const [v] = placeOffsets([{ key: 'b', from: [500, 410], to: [500, 400], text: '0.94 m' }], measure);
     expect(v.along).toEqual([0, 1]);
     expect(v.bounds.x + v.bounds.w).toBeLessThan(500);
   });
 
-  it('moves a caption below or along the line rather than over another caption or the legend', () => {
+  it('moves to the other side or direction rather than over another offset\'s text or the legend', () => {
     // Two services measured from the same corner, 2 pt apart.
     const [a, b] = placeOffsets(
       [
@@ -90,12 +95,11 @@ describe('offset captions on the sheet', () => {
       ],
       measure,
     );
-    expect(a.co).toEqual([0, 0]);
-    expect(b.co).not.toEqual([0, 0]);
     const ov = (p: typeof a.bounds, q: typeof a.bounds) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
     expect(ov(a.bounds, b.bounds)).toBe(false);
-    const [c] = placeOffsets([{ key: 'c', from: [500, 400], to: [600, 400], text: '9.45 m' }], measure, [{ x: 530, y: 401, w: 40, h: 20 }]);
-    expect(c.co[1]).toBeLessThan(0); // below the line, clear of the legend above
+    expect([b.lead, b.start]).not.toEqual([a.lead, a.start]);
+    const [c] = placeOffsets([{ key: 'c', from: [500, 400], to: [600, 400], text: '9.45 m' }], measure, [{ x: 520, y: 401, w: 80, h: 30 }]);
+    expect(c.lead).toBeLessThan(0); // below the line, clear of the legend above
   });
 
   it('drops an offset of no length', () => {
@@ -137,7 +141,58 @@ describe('offsets in the PDF', () => {
       expect((x.lookup(PDFName.of('D')) as PDFNumber).asNumber()).toBe(100);
     }
     expect(nums(get(lines[0], 'L'))).toEqual([600, 500, 600, 530]);
+    // Pure black, no white backing or halo: the appearance never fills or strokes in white.
+    for (const l of lines) {
+      const ap = (get(l, 'AP') as PDFDict).lookup(PDFName.of('N')) as unknown as { getContents(): Uint8Array };
+      const text = new TextDecoder().decode(ap.getContents());
+      expect(text).not.toMatch(/1 1 1 (rg|RG)/);
+      expect(text).toMatch(/Tj/); // the length is drawn in the markup itself
+    }
+    // The caption sits beside the line (/CO), where editors draw it with a connector.
+    expect(nums(get(lines[0], 'CO'))[1]).not.toBe(0);
     // The caption matches what a measuring tool would show for the line: 30 pt at 1:300 = 3.175 m.
     expect(((30 * 0.0254) / 72) * 300).toBeCloseTo(3.175, 3);
+  });
+});
+
+describe('permit triggers at exactly the rule distance', () => {
+  it('an MTM service exactly 2.0 m from the box triggers the 2 m NAE rule, and offsets default on', () => {
+    const MTM_RULES: PermitRule[] = [{ id: 'm', owner: 'MTM/Metro Trains Melbourne', distance: 2, permit: 'NAE' } as PermitRule];
+    for (const owner of ['MTM', 'Metro Trains Melbourne', 'METRO']) {
+      // Slightly over 2 m in floating point, as survey arithmetic gives: still "2.00 m".
+      for (const d of [2, 2 + 1e-9, 2.004]) {
+        const fs = [line('Comms', [[-5, 4 + d], [15, 4 + d]], { OWNER: owner, TYPE: 'Communications' })];
+        const engine = new ScheduleEngine(drawing(fs));
+        const register = new ServiceRegister(memory());
+        const check = checkPermits(engine, register, new ScheduleEdits(), BOX, MTM_RULES);
+        expect(check.required.map((p) => p.permit), `${owner} at ${d}`).toEqual(['NAE']);
+        expect(scheduleRows(engine, register, new ScheduleEdits(), BOX, undefined, null, MTM_RULES)[0].offset!.reason).toBe('triggers NAE');
+      }
+      // 2.01 m does not.
+      const far = new ScheduleEngine(drawing([line('Comms', [[-5, 6.01], [15, 6.01]], { OWNER: owner })]));
+      expect(checkPermits(far, new ServiceRegister(memory()), new ScheduleEdits(), BOX, MTM_RULES).required).toEqual([]);
+    }
+  });
+});
+
+describe('deleting rows from a box\'s schedule', () => {
+  it('drops the row (and its callout and offset) but not the service: other boxes and permits still see it', () => {
+    const fs = [above(0.5, 'VicTrack'), above(3, 'Telstra')];
+    const engine = new ScheduleEngine(drawing(fs));
+    const register = new ServiceRegister(memory());
+    const all = scheduleRows(engine, register, new ScheduleEdits(), BOX, undefined, null, RULES);
+    const vt = all.find((r) => r.info.owner === 'VicTrack')!;
+    const deleted = new DeletedRows();
+    deleted.delete(1, [rowKeys(vt)]);
+    expect(deleted.count(1)).toBe(1);
+    const rows = scheduleRows(engine, register, new ScheduleEdits(), BOX, undefined, null, RULES, deleted.of(1));
+    expect(rows.map((r) => r.info.owner)).toEqual(['Telstra']);
+    expect(rows.map((r) => r.id)).toEqual(['S1']); // renumbered
+    expect(calloutSpecs(rows, (p) => p, () => '#f00')).toHaveLength(1);
+    // Another box is unaffected, and so are the permits.
+    expect(scheduleRows(engine, register, new ScheduleEdits(), BOX, undefined, null, RULES, deleted.of(2))).toHaveLength(2);
+    expect(checkPermits(engine, register, new ScheduleEdits(), BOX, RULES).required.map((p) => p.permit)).toEqual(['PTW']);
+    deleted.restore(1);
+    expect(deleted.of(1).size).toBe(0);
   });
 });
