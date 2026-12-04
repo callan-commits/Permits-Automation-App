@@ -10,6 +10,14 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.15.0 (4 Dec 2026)
+
+- **Offsets are now real measurements:** each ticked offset on the printout is a PDF distance measurement (a Line markup with intent LineDimension and a scale of 1 mm = 0.3 m). Before, it was an arrow plus a separate text box.
+  - **Dragging:** in Bluebeam, PDF-XChange or Acrobat, drag either end and the length re-measures itself.
+  - **The length:** it's the measurement's own caption, e.g. "1.38 m", shown on the line.
+  - **When captions would collide** (two services measured from the same spot) or would cover the legend, a caption moves below or along its line. This uses the measurement's caption offset, which editors keep when they redraw it.
+- **New measurements:** the page's scale for measurements you add now reads to 2 decimals (was 3).
+
 ## v0.14.0 (3 Dec 2026)
 
 - **Site imagery:** the project's own aerial capture (SPA AWP 10 MARS1, 4 Nov 2026, 7 cm per pixel, GDA2020 / MGA zone 55) is now built into the app, and it's the default imagery.

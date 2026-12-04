@@ -202,11 +202,8 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
   annots.push(ctx.register(textBoxAnnot(ctx, { rect: legend.entry, text: LEGEND_EXCAVATION, font, fontRef, fontKey: 'Helv', size: LEGEND_TEXT_SIZE, bold: false, align: 'left', now, subject: 'Legend entry' })));
   annots.push(ctx.register(swatchAnnot(ctx, legend.swatch, now)));
 
-  // Offset dimensions: a line from the box to the service, and an editable label.
-  for (const o of input.offsets ?? []) {
-    annots.push(ctx.register(offsetLineAnnot(ctx, o, now)));
-    annots.push(ctx.register(textBoxAnnot(ctx, { rect: o.label, text: o.text, font, fontRef, fontKey: 'Helv', size: OFFSET_FONT_SIZE, bold: false, align: 'center', now, subject: 'Offset' })));
-  }
+  // Offsets: distance measurements from the box to the service, at the sheet's scale.
+  for (const o of input.offsets ?? []) annots.push(ctx.register(measureAnnot(ctx, o, frame, font, fontRef, now)));
 
   // Callouts
   for (const c of input.callouts) {
@@ -222,14 +219,8 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
         Type: 'Viewport',
         BBox: [0, frameY, frame.frameW, pageH],
         Name: PDFHexString.fromText(`Map 1:${frame.spec.scale}`),
-        Measure: {
-          Type: 'Measure',
-          Subtype: 'RL',
-          R: PDFString.of(`1 mm = ${(frame.spec.scale / 1000).toString()} m`),
-          X: [{ Type: 'NumberFormat', U: PDFString.of('m'), C: PDFNumber.of(frame.mPerPt), D: 1000 }],
-          D: [{ Type: 'NumberFormat', U: PDFString.of('m'), C: 1, D: 1000 }],
-          A: [{ Type: 'NumberFormat', U: PDFString.of('sq m'), C: 1, D: 100 }],
-        },
+        // New measurements read to 2 decimals, like the offsets.
+        Measure: scaleMeasure(frame, 2),
       },
     ]),
   );
@@ -314,61 +305,83 @@ function calloutAnnot(ctx: PDFDocument['context'], c: PlacedCallout, font: PDFFo
   });
 }
 
-/** Dimension lines shorter than this (pt) get end ticks instead of arrowheads, which wouldn't fit. */
-const ARROW_MIN_LENGTH = 12;
+/**
+ * The scale of the map on the sheet, as PDF measuring tools read it: page points to metres on the
+ * ground, to 2 decimals for lengths. Used for the page's calibration and for each measurement.
+ */
+function scaleMeasure(frame: Frame, decimals: number) {
+  return {
+    Type: 'Measure',
+    Subtype: 'RL',
+    R: PDFString.of(`1 mm = ${(frame.spec.scale / 1000).toString()} m`),
+    X: [{ Type: 'NumberFormat', U: PDFString.of('m'), C: PDFNumber.of(frame.mPerPt), D: 10 ** decimals, F: 'D', RD: PDFString.of('.'), RT: PDFString.of(''), SS: PDFString.of(' ') }],
+    D: [{ Type: 'NumberFormat', U: PDFString.of('m'), C: 1, D: 10 ** decimals, F: 'D', RD: PDFString.of('.'), RT: PDFString.of(''), SS: PDFString.of(' ') }],
+    A: [{ Type: 'NumberFormat', U: PDFString.of('sq m'), C: 1, D: 100, F: 'D', RD: PDFString.of('.'), RT: PDFString.of(''), SS: PDFString.of(' ') }],
+  };
+}
 
 /**
- * An offset dimension line (Line annotation, movable in a PDF editor): black on a thin white halo so it
- * reads over imagery, with filled arrowheads at both ends, or end ticks when it is too short for them.
+ * An offset as a PDF distance measurement (a Line annotation with intent LineDimension and its own
+ * Measure dictionary at the sheet's scale), as Bluebeam, PDF-XChange and Acrobat make with their
+ * measuring tools: dragging either end re-measures it. The caption (Contents) is the length, shown on
+ * the line. The appearance drawn here (black line with arrowheads, caption on a white backing, all on a
+ * thin white halo so it reads over imagery) is what shows until an editor redraws it in its own style.
  */
-function offsetLineAnnot(ctx: PDFDocument['context'], o: PlacedOffset, now: string) {
+function measureAnnot(ctx: PDFDocument['context'], o: PlacedOffset, frame: Frame, font: PDFFont, fontRef: PDFRef, now: string) {
   const [a, b] = [o.from, o.to];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const u: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   const n: XY = [-u[1], u[0]];
-  const arrows = len >= ARROW_MIN_LENGTH;
-  const head = 4;
-  const half = 1.6;
-  const tick = 3;
+  // Arrowheads scaled down on short lines, so the two never overlap.
+  const head = Math.min(3.5, len / 3);
+  const half = head * 0.4;
   const P = (p: XY) => `${fmtNum(p[0])} ${fmtNum(p[1])}`;
-  const ends: string[] = [];
-  if (arrows) {
-    // Filled heads pointing at the box outline and at the service.
-    for (const [tip, dir] of [
+  const heads = (
+    [
       [a, -1],
       [b, 1],
-    ] as const) {
-      const base: XY = [tip[0] - dir * u[0] * head, tip[1] - dir * u[1] * head];
-      ends.push(`${P(tip)} m ${P([base[0] + n[0] * half, base[1] + n[1] * half])} l ${P([base[0] - n[0] * half, base[1] - n[1] * half])} l h f`);
-    }
-  } else {
-    for (const p of [a, b]) ends.push(`${P([p[0] + n[0] * tick, p[1] + n[1] * tick])} m ${P([p[0] - n[0] * tick, p[1] - n[1] * tick])} l S`);
-  }
-  const line = `${P(a)} m ${P(b)} l S`;
+    ] as const
+  ).map(([tip, dir]) => {
+    const base: XY = [tip[0] - dir * u[0] * head, tip[1] - dir * u[1] * head];
+    return `${P(tip)} m ${P([base[0] + n[0] * half, base[1] + n[1] * half])} l ${P([base[0] - n[0] * half, base[1] - n[1] * half])} l h`;
+  });
+  const line = `${P(a)} m ${P(b)} l`;
+  const backing = `${o.corners.map((c, i) => `${P(c)} ${i ? 'l' : 'm'}`).join(' ')} h`;
+  // Text runs along the caption, its baseline a little below the caption's centre line.
+  const [t0, t1] = o.along;
+  const up: XY = [-t1, t0];
+  const tw = font.widthOfTextAtSize(o.text, OFFSET_FONT_SIZE);
+  const origin: XY = [o.centre[0] - (t0 * tw) / 2 - up[0] * OFFSET_FONT_SIZE * 0.35, o.centre[1] - (t1 * tw) / 2 - up[1] * OFFSET_FONT_SIZE * 0.35];
   const content = [
     'q 1 J 1 j',
-    // White halo under everything.
-    `1 1 1 RG 1 1 1 rg 2.2 w ${line}`,
-    arrows ? ends.map((e) => e.replace(/ h f$/, ' h B')).join('\n') : ends.join('\n'),
-    'Q q 1 J 1 j 0 0 0 RG 0 0 0 rg 0.7 w',
-    line,
-    ends.join('\n'),
+    `1 1 1 RG 1 1 1 rg 2 w ${line} S ${heads.join(' ')} B`,
+    `0 0 0 RG 0 0 0 rg 0.6 w ${line} S ${heads.join(' ')} f`,
+    `1 1 1 rg ${backing} f`,
+    `BT /Helv ${OFFSET_FONT_SIZE} Tf 0 0 0 rg ${fmtNum(t0)} ${fmtNum(t1)} ${fmtNum(-t1)} ${fmtNum(t0)} ${P(origin)} Tm ${font.encodeText(o.text).toString()} Tj ET`,
     'Q',
   ].join('\n');
-  const xs = [a[0], b[0]];
-  const ys = [a[1], b[1]];
-  const rect = [Math.min(...xs) - 6, Math.min(...ys) - 6, Math.max(...xs) + 6, Math.max(...ys) + 6];
-  const ap = ctx.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: rect });
+  const xs = [a[0], b[0], ...o.corners.map((c) => c[0])];
+  const ys = [a[1], b[1], ...o.corners.map((c) => c[1])];
+  const rect = [Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3];
+  const ap = ctx.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: rect, Resources: { Font: { Helv: fontRef } } });
   return ctx.obj({
     Type: 'Annot',
     Subtype: 'Line',
     Rect: rect,
     L: [a[0], a[1], b[0], b[1]],
-    LE: arrows ? ['ClosedArrow', 'ClosedArrow'] : ['Butt', 'Butt'],
+    LE: ['ClosedArrow', 'ClosedArrow'],
     C: [0, 0, 0],
     IC: [0, 0, 0],
-    BS: { Type: 'Border', W: 0.7, S: 'S' },
-    Contents: PDFHexString.fromText(`Offset ${o.text}`),
+    BS: { Type: 'Border', W: 0.6, S: 'S' },
+    // A measurement: its length at the sheet's scale, shown as the caption, on the line.
+    IT: 'LineDimension',
+    Measure: scaleMeasure(frame, 2),
+    Cap: true,
+    CP: 'Top',
+    CO: [o.co[0], o.co[1]],
+    LL: 0,
+    LLE: 0,
+    Contents: PDFHexString.fromText(o.text),
     Subj: PDFHexString.fromText('Offset'),
     T: PDFHexString.fromText(AUTHOR),
     NM: PDFHexString.fromText(uid()),
