@@ -9,7 +9,7 @@ import type { ScheduleEngine } from '../analysis/schedule';
 import type { XY } from '../cad/types';
 import type { ServiceRegister } from '../services/register';
 import type { ScheduleEdits } from '../services/scheduleModel';
-import { type PermitRule, ownerMatchesRule } from './rules';
+import { type PermitRule, ownerMatchesRule, withinTrigger } from './rules';
 
 export interface PermitTrigger {
   runKey: string;
@@ -67,8 +67,8 @@ export function checkPermits(engine: ScheduleEngine, register: ServiceRegister, 
   }
   const required = new Map<string, RequiredPermit>();
   for (const slot of byRule) {
-    // Inclusive, with a tolerance far below survey precision so 6.4 m exactly counts as "within 6.4 m".
-    slot.required = Boolean(slot.nearest && slot.nearest.distance <= slot.rule.distance + 1e-6);
+    // Inclusive, judged to the centimetre as shown: a service shown at 2.00 m triggers a 2 m rule.
+    slot.required = Boolean(slot.nearest && withinTrigger(slot.nearest.distance, slot.rule.distance));
     if (!slot.required) continue;
     const key = slot.rule.permit.trim();
     const p = required.get(key) ?? { permit: key, triggers: [] };

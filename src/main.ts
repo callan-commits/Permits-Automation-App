@@ -16,7 +16,7 @@ import { ScheduleLayer } from './map/scheduleLayer';
 import { type LevelLayer, type SurfaceLevel, SurfaceModel, extractLevels } from './analysis/surface';
 import { renderFeaturePanel } from './ui/featurePanel';
 import { ServiceRegister } from './services/register';
-import { ScheduleEdits, type ScheduleRow, scheduleRows } from './services/scheduleModel';
+import { DeletedRows, ScheduleEdits, type ScheduleRow, scheduleRows } from './services/scheduleModel';
 import { ScheduleDialog } from './ui/scheduleDialog';
 import { checkPermits } from './permits/evaluate';
 import { PermitRules } from './permits/rules';
@@ -393,8 +393,14 @@ $<HTMLInputElement>('labels-toggle').addEventListener('change', (e) => utilities
 
 // ---- boxes panel ----
 // ---- schedules ----
-function rowsForRing(ring: [number, number][]): ScheduleRow[] | null {
-  return engine ? scheduleRows(engine, register, edits, ring, undefined, feature?.model ?? null, rules.all()) : null;
+function rowsForRing(ring: [number, number][], removed?: ReadonlySet<string>): ScheduleRow[] | null {
+  return engine ? scheduleRows(engine, register, edits, ring, undefined, feature?.model ?? null, rules.all(), removed) : null;
+}
+/** Rows deleted from each box's schedule (for the session). */
+const deletedRows = new DeletedRows();
+/** A box's schedule rows, without the rows deleted from it. */
+function rowsForBox(box: { id: number; ring: [number, number][] }): ScheduleRow[] | null {
+  return rowsForRing(box.ring, deletedRows.of(box.id));
 }
 function permitsForRing(ring: [number, number][]) {
   return engine && rules.all().length ? checkPermits(engine, register, edits, ring, rules.all()) : null;
@@ -407,7 +413,7 @@ function datumLabel(code: string): string {
 const printDialog = new PrintDialog(
   (id) => {
     const box = boxes.boxes().find((b) => b.id === id);
-    const rows = box ? rowsForRing(box.ring) : null;
+    const rows = box ? rowsForBox(box) : null;
     return box && rows ? { box, rows } : null;
   },
   () => map.getView().getRotation(),
@@ -433,8 +439,8 @@ const scheduleDialog = new ScheduleDialog(
   edits,
   (boxId) => {
     const box = boxes.boxes().find((b) => b.id === boxId);
-    const rows = box ? rowsForRing(box.ring) : null;
-    return box && rows ? { name: box.name, rows, permits: permitsForRing(box.ring), ruleCount: rules.all().length } : null;
+    const rows = box ? rowsForBox(box) : null;
+    return box && rows ? { name: box.name, rows, permits: permitsForRing(box.ring), ruleCount: rules.all().length, deleted: deletedRows.count(box.id) } : null;
   },
   (row) => {
     // Show the service on the map: highlight it and zoom so it and the box are both visible.
@@ -446,6 +452,7 @@ const scheduleDialog = new ScheduleDialog(
   },
   () => renderBoxes(),
   toast,
+  deletedRows,
 );
 /** Open a box's schedule, then shift the map so the box isn't hidden behind the schedule panel. */
 function openSchedule(id: number) {
@@ -482,7 +489,7 @@ function renderBoxes() {
     $('box-list'),
     $('box-count'),
     boxes,
-    rowsForRing,
+    rowsForBox,
     permitsForRing,
     rules.all().length,
     (id) => openSchedule(id),
@@ -494,11 +501,16 @@ function renderBoxes() {
   // Label services (S1, S2…) for the box whose schedule is open, else the selected box.
   const shown =
     list.find((b) => b.id === scheduleDialog.openBoxId) ?? list.find((b) => b.id === boxes.selectedId) ?? (list.length === 1 ? list[0] : undefined);
-  scheduleLayer.show(shown ? rowsForRing(shown.ring) : null);
+  scheduleLayer.show(shown ? rowsForBox(shown) : null);
   scheduleDialog.refresh();
 }
-boxes.onChange(renderBoxes);
+boxes.onChange(() => {
+  // Forget the deletions of boxes that are gone.
+  deletedRows.keepOnly(boxes.boxes().map((b) => b.id));
+  renderBoxes();
+});
 edits.onChange(renderBoxes);
+deletedRows.onChange(renderBoxes);
 rules.onChange(renderBoxes);
 
 // ---- service register ----
@@ -551,4 +563,4 @@ map.on('moveend', () => {
 });
 
 // Expose for debugging / automated tests.
-(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, getDrawing: () => drawing, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
+(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, rowsForBox, deletedRows, getDrawing: () => drawing, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
