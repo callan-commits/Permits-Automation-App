@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ScheduleEngine } from '../src/analysis/schedule';
 import type { CadDrawing, CadFeature, XY } from '../src/cad/types';
 import type { PermitRule } from '../src/permits/rules';
-import { layoutOffsets, offsetText } from '../src/print/offsets';
+import { offsetText, placeOffsets } from '../src/print/offsets';
 import { buildPrintoutPdf } from '../src/print/pdf';
 import { A3_LANDSCAPE_1_300, frameFor } from '../src/print/sheet';
 import { ServiceRegister } from '../src/services/register';
@@ -65,52 +65,54 @@ describe('offsets in the schedule', () => {
   });
 });
 
-describe('offset labels on the sheet', () => {
-  const frame = { x: 0, y: 0, w: 1000, h: 800 };
+describe('offset captions on the sheet', () => {
   const measure = (t: string) => t.length * 4;
-  it('puts the label just inside the work area, in line with the dimension', () => {
-    // Box edge at y = 400, service 10 pt above it.
-    const [o] = layoutOffsets([{ key: 'a', from: [500, 400], to: [500, 410], text: offsetText(1.06) }], frame, measure);
-    expect(o.text).toBe('1.06 m');
-    expect(o.label.y + o.label.h).toBeLessThan(400); // below the edge, i.e. inside the box
-    expect(o.label.x + o.label.w / 2).toBeCloseTo(500, 9);
+  it('sits above the middle of the line, reading along it and upright', () => {
+    // Drawn right to left: the caption still reads left to right, above the line.
+    const [o] = placeOffsets([{ key: 'a', from: [600, 400], to: [500, 400], text: offsetText(9.45) }], measure);
+    expect(o.text).toBe('9.45 m');
+    expect(o.along).toEqual([1, 0]);
+    expect([o.from, o.to]).toEqual([[500, 400], [600, 400]]); // turned to run left to right
+    expect(o.centre[0]).toBeCloseTo(550, 9);
+    expect(o.bounds.y).toBeGreaterThan(400); // wholly above the line
+    // A vertical line drawn downwards reads bottom to top, to the line's left.
+    const [v] = placeOffsets([{ key: 'b', from: [500, 410], to: [500, 400], text: '0.94 m' }], measure);
+    expect(v.along).toEqual([0, 1]);
+    expect(v.bounds.x + v.bounds.w).toBeLessThan(500);
   });
 
-  it('at a corner of the work area, moves the label beside the line so it sits wholly inside', () => {
-    const area: XY[] = [[500, 300], [700, 300], [700, 400], [500, 400], [500, 300]];
-    // From the top-left corner straight up to a service.
-    const [o] = layoutOffsets([{ key: 'a', from: [500, 400], to: [500, 413], text: '1.38 m' }], frame, measure, [], area);
-    expect(o.label.x).toBeGreaterThan(500);
-    expect(o.label.y + o.label.h).toBeLessThan(400);
-    expect(o.label.x).toBeLessThan(510); // right beside the line
+  it('moves a caption below or along the line rather than over another caption or the legend', () => {
+    // Two services measured from the same corner, 2 pt apart.
+    const [a, b] = placeOffsets(
+      [
+        { key: 'a', from: [500, 400], to: [500, 413], text: '1.38 m' },
+        { key: 'b', from: [500, 400], to: [502, 414], text: '1.47 m' },
+      ],
+      measure,
+    );
+    expect(a.co).toEqual([0, 0]);
+    expect(b.co).not.toEqual([0, 0]);
+    const ov = (p: typeof a.bounds, q: typeof a.bounds) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+    expect(ov(a.bounds, b.bounds)).toBe(false);
+    const [c] = placeOffsets([{ key: 'c', from: [500, 400], to: [600, 400], text: '9.45 m' }], measure, [{ x: 530, y: 401, w: 40, h: 20 }]);
+    expect(c.co[1]).toBeLessThan(0); // below the line, clear of the legend above
   });
 
-  it('never overlaps two labels, or a keep-clear area', () => {
-    const specs = Array.from({ length: 6 }, (_, i) => ({ key: `k${i}`, from: [500 + i * 3, 400] as XY, to: [500 + i * 3, 405] as XY, text: '0.53 m' }));
-    const keep = [{ x: 480, y: 360, w: 10, h: 10 }];
-    const placed = layoutOffsets(specs, frame, measure, keep);
-    expect(placed).toHaveLength(6);
-    for (let i = 0; i < placed.length; i++) {
-      expect(placed[i].label.x + placed[i].label.w <= keep[0].x || placed[i].label.x >= keep[0].x + keep[0].w || placed[i].label.y >= keep[0].y + keep[0].h || placed[i].label.y + placed[i].label.h <= keep[0].y).toBe(true);
-      for (let j = i + 1; j < placed.length; j++) {
-        const [a, b] = [placed[i].label, placed[j].label];
-        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
-      }
-    }
+  it('drops an offset of no length', () => {
+    expect(placeOffsets([{ key: 'a', from: [1, 1], to: [1, 1], text: '0.00 m' }], measure)).toHaveLength(0);
   });
 });
 
 describe('offsets in the PDF', () => {
-  it('adds a dimension line and an editable label for each offset', async () => {
+  it('are distance measurements at the sheet scale, which editors re-measure when dragged', async () => {
     const frame = frameFor(A3_LANDSCAPE_1_300);
     const area: XY[] = [[500, 350], [700, 350], [700, 500], [500, 500], [500, 350]];
-    const offsets = layoutOffsets(
+    const offsets = placeOffsets(
       [
         { key: 'long', from: [600, 500], to: [600, 530], text: '3.17 m' },
         { key: 'short', from: [700, 420], to: [705, 420], text: '0.53 m' },
       ],
-      { x: 0, y: frame.spec.pageH - frame.frameH, w: frame.frameW, h: frame.frameH },
-      (t) => t.length * 4,
+      (t: string) => t.length * 4,
     );
     const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
     const bytes = await buildPrintoutPdf({ frame, images: [{ bytes: PNG, type: 'png' }], callouts: [], offsets, workArea: area, workAreaName: 'Box 1', north: [0, 1], title: 't', subtitle: 's', datum: 'd', printedAt: new Date(2026, 11, 3) });
@@ -118,11 +120,24 @@ describe('offsets in the PDF', () => {
     const dicts = doc.getPage(0).node.Annots()!.asArray().map((r) => doc.context.lookup(r) as PDFDict);
     const lines = dicts.filter((d) => d.get(PDFName.of('Subtype'))!.toString() === '/Line');
     expect(lines).toHaveLength(2);
-    const ends = (d: PDFDict) => (d.get(PDFName.of('LE')) as PDFArray).asArray().map(String);
-    expect(ends(lines[0])).toEqual(['/ClosedArrow', '/ClosedArrow']); // 30 pt: room for arrows
-    expect(ends(lines[1])).toEqual(['/Butt', '/Butt']); // 5 pt: ticks
-    expect((lines[0].get(PDFName.of('L')) as PDFArray).asArray().map((x) => (x as PDFNumber).asNumber())).toEqual([600, 500, 600, 530]);
-    const labels = dicts.filter((d) => (d.get(PDFName.of('Subj')) as PDFHexString | undefined)?.decodeText() === 'Offset' && d.get(PDFName.of('Subtype'))!.toString() === '/FreeText');
-    expect(labels.map((d) => (d.get(PDFName.of('Contents')) as PDFHexString).decodeText())).toEqual(['3.17 m', '0.53 m']);
+    // No separate label boxes any more.
+    expect(dicts.filter((d) => (d.get(PDFName.of('Subj')) as PDFHexString | undefined)?.decodeText() === 'Offset' && d.get(PDFName.of('Subtype'))!.toString() === '/FreeText')).toHaveLength(0);
+    const get = (d: PDFDict, k: string) => d.lookup(PDFName.of(k));
+    const nums = (a: unknown) => (a as PDFArray).asArray().map((x) => (x as PDFNumber).asNumber());
+    for (const [i, text] of ['3.17 m', '0.53 m'].entries()) {
+      const l = lines[i];
+      expect(String(get(l, 'IT'))).toBe('/LineDimension');
+      expect(String(get(l, 'Cap'))).toBe('true');
+      expect((get(l, 'Contents') as PDFHexString).decodeText()).toBe(text);
+      const m = get(l, 'Measure') as PDFDict;
+      expect(String(m.lookup(PDFName.of('Subtype')))).toBe('/RL');
+      const x = (m.lookup(PDFName.of('X')) as PDFArray).lookup(0) as PDFDict;
+      // 1 pt on the sheet = 1/72 in x 300 on the ground; 2 decimals, in metres.
+      expect((x.lookup(PDFName.of('C')) as PDFNumber).asNumber()).toBeCloseTo((0.0254 / 72) * 300, 9);
+      expect((x.lookup(PDFName.of('D')) as PDFNumber).asNumber()).toBe(100);
+    }
+    expect(nums(get(lines[0], 'L'))).toEqual([600, 500, 600, 530]);
+    // The caption matches what a measuring tool would show for the line: 30 pt at 1:300 = 3.175 m.
+    expect(((30 * 0.0254) / 72) * 300).toBeCloseTo(3.175, 3);
   });
 });

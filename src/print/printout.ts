@@ -6,7 +6,7 @@ import type { UtilityLayers } from '../map/utilityLayer';
 import type { ServiceRegister } from '../services/register';
 import type { ScheduleRow } from '../services/scheduleModel';
 import { type PlacedCallout, calloutSpecs, layoutCallouts, CALLOUT_FONT_SIZE } from './callouts';
-import { OFFSET_FONT_SIZE, type PlacedOffset, layoutOffsets, offsetText } from './offsets';
+import { OFFSET_FONT_SIZE, type PlacedOffset, offsetText, placeOffsets } from './offsets';
 import { buildPrintoutPdf, sheetFurniture } from './pdf';
 import { canvasBytes, renderMapImage } from './renderMap';
 import { A3_LANDSCAPE_1_300, frameFor, pixelToPage, printCentre, sheetAxes } from './sheet';
@@ -86,17 +86,15 @@ export async function makePrintout(opts: {
   const frameRect = { x: 0, y: frame.spec.pageH - frame.frameH, w: frame.frameW, h: frame.frameH };
   const measure = await textMeasurer();
   const furnitureClear = sheetFurniture(frame).keepClear;
-  // Offsets ticked in the schedule (services that don't cross the box): placed first, so callouts keep off their labels.
-  const offsets = layoutOffsets(
+  // Offsets ticked in the schedule (services that don't cross the box), as measurements: callouts keep off their captions.
+  const offsets = placeOffsets(
     planRows
       .filter((r) => !r.excluded && r.offset?.shown)
       .map((r) => ({ key: r.key, from: toPage(r.offset!.from), to: toPage(r.offset!.to), text: offsetText(r.offset!.distance) })),
-    frameRect,
     (t) => measure(t, OFFSET_FONT_SIZE),
     furnitureClear,
-    workArea,
   );
-  const callouts = layoutCallouts(specs, frameRect, workArea, (t) => measure(t), [...furnitureClear, ...offsets.map((o) => o.label)]);
+  const callouts = layoutCallouts(specs, frameRect, workArea, (t) => measure(t), [...furnitureClear, ...offsets.map((o) => o.bounds)]);
   const n0 = toPage(centre);
   const n1 = toPage([centre[0], centre[1] + 10]);
   opts.onStage?.('Building the PDF…');
