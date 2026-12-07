@@ -14,16 +14,37 @@ export const esc = (s: string) =>
 const fmt = (n: number, dp = 2) => n.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 
-export function renderDrawingInfo(el: HTMLElement, drawing: CadDrawing, crsWarning: string | null): void {
-  const ext = drawing.extent;
+/**
+ * The utility surveys shown (one or several, each with a remove button), their combined extent and any
+ * warnings.
+ */
+export function renderDrawingInfo(
+  el: HTMLElement,
+  surveys: CadDrawing[],
+  combined: CadDrawing | null,
+  crsWarning: string | null,
+  onRemove: (fileName: string) => void,
+): void {
+  if (!combined) {
+    el.classList.add('muted');
+    el.textContent = 'No survey loaded. Open DWG, DXF or 12d files (several can be shown together), or drop them on the map.';
+    return;
+  }
+  const ext = combined.extent;
   el.classList.remove('muted');
   el.innerHTML = `
     <dl class="kv">
-      <dt>Survey</dt><dd>${esc(drawing.fileName)}</dd>
+      <dt>Survey${surveys.length > 1 ? 's' : ''}</dt><dd><ul class="survey-list">${surveys
+        .map(
+          (d) => `<li><span title="${esc(d.fileName)}">${esc(d.fileName)}</span> <span class="muted">${d.features.length.toLocaleString()}</span>
+          <button type="button" class="btn small survey-remove" data-file="${esc(d.fileName)}" title="Stop showing this survey">✕</button></li>`,
+        )
+        .join('')}</ul></dd>
       ${ext ? `<dt>Extent</dt><dd class="mono">E ${fmt(ext[0], 0)}–${fmt(ext[2], 0)}<br>N ${fmt(ext[1], 0)}–${fmt(ext[3], 0)}</dd>` : ''}
     </dl>
     ${crsWarning ? `<div class="warn">⚠ ${esc(crsWarning)}</div>` : ''}
-    ${drawing.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}`;
+    ${combined.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}`;
+  for (const b of el.querySelectorAll<HTMLButtonElement>('.survey-remove')) b.addEventListener('click', () => onRemove(b.dataset.file!));
 }
 
 /**
@@ -203,6 +224,7 @@ export function renderFeatureInfo(el: HTMLElement, cad: CadFeature | null, info?
   }
   rows.push(
     ['Layer', `<span class="swatch" style="display:inline-block;background:${cad.color};margin-right:6px"></span>${esc(cad.layer)}`],
+    ...(cad.meta?.survey ? ([['Survey', esc(cad.meta.survey)]] as [string, string][]) : []),
     ['Object', esc(cad.entityType)],
     ['Handle', `<span class="mono">${esc(meta?.insertHandle ?? cad.handle)}</span>`],
   );

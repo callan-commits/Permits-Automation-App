@@ -20,6 +20,8 @@ export interface CadMeta {
   lineType?: string;
   /** Elevation (Z / RL) of a flat object, point or block insertion point. */
   elevation?: number;
+  /** The survey file the object came from (when several surveys are shown together). */
+  survey?: string;
   /** For objects drawn from a block: where the block was inserted (map coordinates). */
   insertAt?: XY;
   /** Handle of the block insert the data came from, when it was inherited. */

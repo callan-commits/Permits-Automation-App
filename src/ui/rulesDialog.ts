@@ -32,7 +32,7 @@ export class RulesDialog {
       </form>
       <p class="muted dlg-intro">A permit is required when a work area is within the trigger distance (horizontally, including exactly that distance)
       of any asset belonging to the owner. Separate alternative names for one owner with “/”, e.g. <i>MTM/Metro Trains Melbourne</i>.
-      These are the permit cheat sheet's rules, built into Calvillo. Any changes you make here are kept in this browser only.</p>
+      These are the permit cheat sheet's rules, built into the app. Any changes you make here are kept in this browser only.</p>
       <div class="rules-actions">
         <button type="button" class="btn rules-add">+ Add rule</button>
         ${this.rules.isEdited ? '<span class="rules-msg">Edited in this browser.</span><button type="button" class="btn rules-reset">Reset to built-in rules</button>' : '<span class="rules-msg muted">Built-in rules.</span>'}

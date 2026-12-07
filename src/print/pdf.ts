@@ -34,7 +34,7 @@ export interface PrintoutInput {
   author?: string;
 }
 
-const AUTHOR = 'Calvillo';
+const AUTHOR = 'GPP Automation System';
 const fmtNum = (n: number) => (Math.abs(n) < 1e-9 ? '0' : n.toFixed(3).replace(/\.?0+$/, ''));
 const pdfDate = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -90,8 +90,8 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
   const doc = await PDFDocument.create();
   doc.setTitle(input.title);
   doc.setAuthor(input.author ?? AUTHOR);
-  doc.setCreator('Calvillo');
-  doc.setProducer('Calvillo (pdf-lib)');
+  doc.setCreator('GPP Automation System');
+  doc.setProducer('GPP Automation System (pdf-lib)');
   doc.setCreationDate(input.printedAt);
   doc.setModificationDate(input.printedAt);
   const page = doc.addPage([pageW, pageH]);
@@ -128,7 +128,7 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
   // right: printed date
   const printed = `Printed ${input.printedAt.toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   page.drawText(printed, { x: pageW - 14 - font.widthOfTextAtSize(printed, 8.5), y: fy1, size: 8.5, font, color: rgb(0.25, 0.25, 0.25) });
-  const tool = 'Made with Calvillo';
+  const tool = 'Made with GPP Automation System';
   page.drawText(tool, { x: pageW - 14 - font.widthOfTextAtSize(tool, 8), y: fy2, size: 8, font, color: rgb(0.45, 0.45, 0.45) });
 
   // --- scale bar (bottom-left of the map): 10 m in 2 m blocks

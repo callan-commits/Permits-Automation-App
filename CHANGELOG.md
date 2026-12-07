@@ -2,13 +2,26 @@
 
 The version shows at the bottom right of the app (hover over it for the build number and date).
 
-- **Numbering:** versions are numbered `MAJOR.MINOR.PATCH`. While Calvillo is a prototype, MAJOR stays 0: MINOR goes up for a tranche of new features, PATCH for fixes only.
+- **Numbering:** versions are numbered `MAJOR.MINOR.PATCH`. While the app is a prototype, MAJOR stays 0: MINOR goes up for a tranche of new features, PATCH for fixes only.
 - **Known good:** a version marked ✅ has been tested end to end and is safe to go back to. Each is kept on its own branch, named `known-good/vX.Y.Z`, which is never changed or deleted.
 
 ## Going back to a known-good version
 
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
+
+## v0.17.0 (7 Dec 2026)
+
+- **Renamed** to **GPP Automation System** (for now): header, browser tab, status bar, schedule pop-out window and PDF author. Saved settings carry over.
+- **Several surveys shown together:** open DWG, DXF or 12d files one after another, or pick several at once (or drop them on the map).
+  - **What covers them:** the map, schedules, permits and printouts treat them as one survey.
+  - **Layers section:** lists the surveys open (with object counts), each with **✕** to stop showing it. The heading shows e.g. "211 · 2 surveys".
+  - **Same name:** opening a file with the same name again replaces it.
+  - **Layers:** layers of the same name in different surveys are shown as one.
+  - **Selected feature:** shows which survey the object came from.
+  - **No clashes:** 12d object IDs repeat between files (e.g. "12d-100"), so objects of each survey after the first get a short prefix to keep them apart.
+  - **Edits:** schedule edits (owners, offsets, banks…) are still saved per survey, so a survey's edits apply whether it's shown alone or with others, in any order.
+  - **Tested** with 0008 and 0006 together: 31,639 objects; adding 0006 to 0008 takes about 14 s.
 
 ## v0.16.0 (4 Dec 2026)
 

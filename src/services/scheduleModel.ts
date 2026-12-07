@@ -70,6 +70,19 @@ export class DeletedRows {
   }
 }
 
+/** Object keys ("F:<handle>:…", "B:<handle>", "J:F:…", "bank:J:F:…") with a survey's prefix on each handle. */
+const KEY_HANDLE = /(^|:)(F|B):/g;
+function withPrefix(key: string, prefix: string): string {
+  return prefix ? key.replace(KEY_HANDLE, `$1$2:${prefix}`) : key;
+}
+function withoutPrefix(key: string, prefix: string): string {
+  return prefix ? key.split(`F:${prefix}`).join('F:').split(`B:${prefix}`).join('B:') : key;
+}
+/** The survey prefix on a key's (first) handle: '' for the first survey. */
+function prefixOf(key: string): string {
+  return /(?:^|:)(?:F|B):(\d+~)?/.exec(key)?.[1] ?? '';
+}
+
 /** Offsets within this distance are shown on the printout by default, m. */
 export const OFFSET_DEFAULT_WITHIN = 1;
 
@@ -146,19 +159,36 @@ export interface ScheduleRow {
 /** Edits to schedule rows, remembered per drawing in the browser. */
 export class ScheduleEdits {
   private edits: Record<string, RowEdit> = {};
-  private storageKey: string | null = null;
   private listeners: (() => void)[] = [];
+
+  /** Surveys whose edits are shown, with the prefix their objects' keys carry (see cad/merge.ts). */
+  private surveys: { id: string; prefix: string }[] = [];
 
   /** Switch to the edits for a drawing (identified by file name and object count). */
   useDrawing(id: string | null): void {
-    this.storageKey = id ? `permits.scheduleEdits.v1:${id}` : null;
+    this.useSurveys(id ? [{ id, prefix: '' }] : []);
+  }
+
+  /**
+   * Switch to the edits for several surveys shown together. Each survey's edits are saved on their own,
+   * without its prefix, so they apply whatever it is shown with.
+   */
+  useSurveys(surveys: { id: string; prefix: string }[]): void {
+    this.surveys = surveys;
     this.edits = {};
-    try {
-      const raw = this.storageKey ? localStorage.getItem(this.storageKey) : null;
-      if (raw) this.edits = JSON.parse(raw) ?? {};
-    } catch {
-      this.edits = {};
+    for (const s of surveys) {
+      try {
+        const raw = localStorage.getItem(ScheduleEdits.storageKey(s.id));
+        const stored = raw ? (JSON.parse(raw) as Record<string, RowEdit>) : {};
+        for (const [k, e] of Object.entries(stored)) this.edits[withPrefix(k, s.prefix)] = e.unbanked ? { ...e, unbanked: withPrefix(e.unbanked, s.prefix) } : e;
+      } catch {
+        /* none saved */
+      }
     }
+  }
+
+  private static storageKey(id: string): string {
+    return `permits.scheduleEdits.v1:${id}`;
   }
 
   onChange(fn: () => void): void {
@@ -196,7 +226,13 @@ export class ScheduleEdits {
     if (Object.keys(next).length) this.edits[key] = next;
     else delete this.edits[key];
     try {
-      if (this.storageKey) localStorage.setItem(this.storageKey, JSON.stringify(this.edits));
+      // Each survey's edits saved on their own, without its prefix.
+      for (const sv of this.surveys) {
+        const own: Record<string, RowEdit> = {};
+        for (const [k, e] of Object.entries(this.edits))
+          if (prefixOf(k) === sv.prefix) own[withoutPrefix(k, sv.prefix)] = e.unbanked ? { ...e, unbanked: withoutPrefix(e.unbanked, sv.prefix) } : e;
+        localStorage.setItem(ScheduleEdits.storageKey(sv.id), JSON.stringify(own));
+      }
     } catch {
       /* session only */
     }
