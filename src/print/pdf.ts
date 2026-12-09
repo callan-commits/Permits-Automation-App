@@ -118,9 +118,8 @@ export async function buildPrintoutPdf(input: PrintoutInput): Promise<Uint8Array
     while (t.length > 1 && f.widthOfTextAtSize(`${t}…`, size) > width) t = t.slice(0, -1);
     return `${t}…`;
   };
-  // left: plan title and source
-  page.drawText(fit(input.title, bold, 12, colW), { x: 14, y: fy1, size: 12, font: bold });
-  page.drawText(fit(input.subtitle, font, 8, colW), { x: 14, y: fy2, size: 8, font, color: rgb(0.25, 0.25, 0.25) });
+  // left: the survey file's name only (Callan, 4 Dec). The plan's title is the PDF's document title.
+  page.drawText(fit(input.subtitle, font, 9, colW), { x: 14, y: fy1, size: 9, font });
   // centre: datum and scale, note
   const centre = `Datum / Projection: ${input.datum}   ·   Scale 1:${frame.spec.scale} at A3`;
   page.drawText(centre, { x: pageW / 2 - font.widthOfTextAtSize(centre, 9) / 2, y: fy1, size: 9, font });
@@ -320,48 +319,60 @@ function scaleMeasure(frame: Frame, decimals: number) {
   };
 }
 
+/** Arrowhead length and half-width on offset measurements, pt. */
+const MEASURE_HEAD = 4.5;
+const MEASURE_HALF = 1.6;
+/** Tails of outside arrows (on measurements too short for arrows inside), pt. */
+const MEASURE_TAIL = 9;
+
 /**
  * An offset as a PDF distance measurement (a Line annotation with intent LineDimension and its own
  * Measure dictionary at the sheet's scale), as Bluebeam, PDF-XChange and Acrobat make with their
- * measuring tools: dragging either end re-measures it. The caption (Contents) is the length, shown on
- * the line. The appearance drawn here (black line with arrowheads, caption on a white backing, all on a
- * thin white halo so it reads over imagery) is what shows until an editor redraws it in its own style.
+ * measuring tools: dragging either end re-measures it. The length (Contents) is its caption, offset
+ * beside the line (/CO), which these editors draw with a connector to the line.
+ *
+ * The appearance matches how those editors draw it, all in pure black with no background or outline:
+ * the line with filled arrowheads at the ends (outside, pointing in, when the line is too short for
+ * them inside), and the length text on an underline joined to the line's middle by a short leg.
  */
 function measureAnnot(ctx: PDFDocument['context'], o: PlacedOffset, frame: Frame, font: PDFFont, fontRef: PDFRef, now: string) {
   const [a, b] = [o.from, o.to];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const u: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   const n: XY = [-u[1], u[0]];
-  // Arrowheads scaled down on short lines, so the two never overlap.
-  const head = Math.min(3.5, len / 3);
-  const half = head * 0.4;
   const P = (p: XY) => `${fmtNum(p[0])} ${fmtNum(p[1])}`;
-  const heads = (
-    [
-      [a, -1],
-      [b, 1],
-    ] as const
-  ).map(([tip, dir]) => {
-    const base: XY = [tip[0] - dir * u[0] * head, tip[1] - dir * u[1] * head];
-    return `${P(tip)} m ${P([base[0] + n[0] * half, base[1] + n[1] * half])} l ${P([base[0] - n[0] * half, base[1] - n[1] * half])} l h`;
-  });
-  const line = `${P(a)} m ${P(b)} l`;
-  const backing = `${o.corners.map((c, i) => `${P(c)} ${i ? 'l' : 'm'}`).join(' ')} h`;
-  // Text runs along the caption, its baseline a little below the caption's centre line.
+  const add = (p: XY, d: XY, k: number): XY => [p[0] + d[0] * k, p[1] + d[1] * k];
+  // An arrowhead with its tip at `tip`, pointing along `dir`.
+  const head = (tip: XY, dir: XY) => {
+    const base = add(tip, dir, -MEASURE_HEAD);
+    return `${P(tip)} m ${P(add(base, n, MEASURE_HALF))} l ${P(add(base, n, -MEASURE_HALF))} l h`;
+  };
+  const inside = len >= 2 * MEASURE_HEAD + 3;
+  const minus: XY = [-u[0], -u[1]];
+  const strokes = inside
+    ? [`${P(a)} m ${P(b)} l`]
+    : // Outside: tails coming in to each end.
+      [`${P(add(a, u, -MEASURE_TAIL))} m ${P(a)} l`, `${P(a)} m ${P(b)} l`, `${P(add(b, u, MEASURE_TAIL))} m ${P(b)} l`];
+  const heads = inside ? [head(a, minus), head(b, u)] : [head(a, u), head(b, minus)];
+  // Connector: a leg from the line's middle out to the underline, and the underline beneath the text.
+  const legEnd = add(o.mid, o.up, o.lead);
+  const lineStart = add(legEnd, o.along, o.start);
+  const lineEnd = add(lineStart, o.along, o.w);
+  const connector = `${P(o.mid)} m ${P(legEnd)} l ${P(lineStart)} m ${P(lineEnd)} l`;
+  // Text on the underline, reading along it.
   const [t0, t1] = o.along;
-  const up: XY = [-t1, t0];
-  const tw = font.widthOfTextAtSize(o.text, OFFSET_FONT_SIZE);
-  const origin: XY = [o.centre[0] - (t0 * tw) / 2 - up[0] * OFFSET_FONT_SIZE * 0.35, o.centre[1] - (t1 * tw) / 2 - up[1] * OFFSET_FONT_SIZE * 0.35];
+  const origin = add(add(lineStart, o.along, 0.5), o.up, 1.5);
   const content = [
-    'q 1 J 1 j',
-    `1 1 1 RG 1 1 1 rg 2 w ${line} S ${heads.join(' ')} B`,
-    `0 0 0 RG 0 0 0 rg 0.6 w ${line} S ${heads.join(' ')} f`,
-    `1 1 1 rg ${backing} f`,
-    `BT /Helv ${OFFSET_FONT_SIZE} Tf 0 0 0 rg ${fmtNum(t0)} ${fmtNum(t1)} ${fmtNum(-t1)} ${fmtNum(t0)} ${P(origin)} Tm ${font.encodeText(o.text).toString()} Tj ET`,
+    'q 0 J 0 j 0 0 0 RG 0 0 0 rg 0.6 w',
+    `${strokes.join(' ')} S`,
+    `${heads.join(' ')} f`,
+    `0.5 w ${connector} S`,
+    `BT /Helv ${OFFSET_FONT_SIZE} Tf ${fmtNum(t0)} ${fmtNum(t1)} ${fmtNum(-t1)} ${fmtNum(t0)} ${P(origin)} Tm ${font.encodeText(o.text).toString()} Tj ET`,
     'Q',
   ].join('\n');
-  const xs = [a[0], b[0], ...o.corners.map((c) => c[0])];
-  const ys = [a[1], b[1], ...o.corners.map((c) => c[1])];
+  const pts = [a, b, add(a, u, inside ? 0 : -MEASURE_TAIL), add(b, u, inside ? 0 : MEASURE_TAIL), o.mid, legEnd, ...o.corners];
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
   const rect = [Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3];
   const ap = ctx.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: rect, Resources: { Font: { Helv: fontRef } } });
   return ctx.obj({
@@ -373,7 +384,7 @@ function measureAnnot(ctx: PDFDocument['context'], o: PlacedOffset, frame: Frame
     C: [0, 0, 0],
     IC: [0, 0, 0],
     BS: { Type: 'Border', W: 0.6, S: 'S' },
-    // A measurement: its length at the sheet's scale, shown as the caption, on the line.
+    // A measurement: its length at the sheet's scale, shown as the caption, beside the line.
     IT: 'LineDimension',
     Measure: scaleMeasure(frame, 2),
     Cap: true,

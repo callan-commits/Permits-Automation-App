@@ -10,6 +10,17 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.16.0 (4 Dec 2026)
+
+- **Permits at exactly the trigger distance:** a service exactly at a rule's distance (e.g. MTM at 2.0 m for NAE) now always triggers it. Distances are judged as shown, to the centimetre, so a service shown at 2.00 m that's really 2.0003 m away counts. The same rule decides which offsets are ticked by default.
+- **Delete rows from a schedule:** tick rows in the ID column and press **Delete ticked**.
+  - **What goes:** the row leaves that box's schedule, its callout leaves the printout, and its marker (the dotted line) leaves the map.
+  - **What stays:** the service itself stays in the survey, on the map and in the permit check.
+  - **Undo:** **Restore deleted (n)** brings the rows back.
+  - **Scope:** deletions apply to that box only, for the session. Deleting a row never regroups the others: a bank chained through a deleted cable stays one bank.
+- **Printout footer:** the bottom left shows only the survey file's name.
+- **Offset measurements restyled** to match Bluebeam's own: pure black, with no white backing, halo or outline. The length sits beside the line on a connector (a short leg from the line's middle, then an underline beneath the text), all in the one markup, so it moves together. Short measurements get their arrows outside, pointing in.
+
 ## v0.15.0 (4 Dec 2026)
 
 - **Offsets are now real measurements:** each ticked offset on the printout is a PDF distance measurement (a Line markup with intent LineDimension and a scale of 1 mm = 0.3 m). Before, it was an arrow plus a separate text box.

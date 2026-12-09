@@ -65,7 +65,7 @@ export function renderBoxList(
   el: HTMLElement,
   countEl: HTMLElement,
   tool: BoxTool,
-  rowsFor: (ring: [number, number][]) => ScheduleRow[] | null,
+  rowsFor: (box: { id: number; ring: [number, number][] }) => ScheduleRow[] | null,
   permitsFor: (ring: [number, number][]) => PermitCheck | null,
   ruleCount: number,
   onOpenSchedule: (boxId: number) => void,
@@ -87,7 +87,7 @@ export function renderBoxList(
     const d = boxDimensions(box.ring);
     const card = document.createElement('div');
     card.className = `box-card${box.id === selected ? ' selected' : ''}`;
-    const rows = rowsFor(box.ring)?.filter((r) => !r.excluded) ?? null;
+    const rows = rowsFor(box)?.filter((r) => !r.excluded) ?? null;
     const needing = rows?.filter((r) => r.needs.type || r.needs.owner || r.needs.rl).length ?? 0;
     const permits = rows ? permitsFor(box.ring) : null;
     const corners = box.ring.slice(0, -1);

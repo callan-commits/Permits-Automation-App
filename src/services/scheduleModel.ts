@@ -1,6 +1,6 @@
 /** Schedule rows for a work area: geometry (ScheduleEngine) + service info (register) + user edits. */
 import { type BankCandidate, findBanks } from '../analysis/banks';
-import { type PermitRule, ownerMatchesRule } from '../permits/rules';
+import { type PermitRule, ownerMatchesRule, withinTrigger } from '../permits/rules';
 import type { SurfaceModel, SurfaceResult } from '../analysis/surface';
 import type { RlSource, ScheduleEngine, ScheduleEntry } from '../analysis/schedule';
 import { SCHEDULE_RADIUS, formatRl } from '../analysis/schedule';
@@ -24,6 +24,50 @@ export interface RowEdit {
   unbanked?: string;
   /** Offset dimension on the printout, set by hand: shown or hidden (else the default applies). */
   offset?: 'show' | 'hide';
+}
+
+/**
+ * Services deleted from a box's schedule, per box. Deleting only takes the row out of that box's
+ * schedule, its callout off the printout and its marker off the map: the service stays in the survey,
+ * on the map and in the permit check. Kept for the session, like the boxes themselves.
+ */
+export class DeletedRows {
+  /** Per box, the rows deleted from it: each the keys of the services it stood for (a bank: its members). */
+  private byBox = new Map<number, string[][]>();
+  private listeners: (() => void)[] = [];
+
+  /** Keys of the services deleted from this box's schedule. */
+  of(boxId: number): ReadonlySet<string> {
+    return new Set((this.byBox.get(boxId) ?? []).flat());
+  }
+
+  /** How many rows have been deleted from this box's schedule. */
+  count(boxId: number): number {
+    return this.byBox.get(boxId)?.length ?? 0;
+  }
+
+  /** Delete rows from a box's schedule: each row given as the keys it stands for. */
+  delete(boxId: number, rows: string[][]): void {
+    const add = rows.filter((r) => r.length);
+    if (!add.length) return;
+    this.byBox.set(boxId, [...(this.byBox.get(boxId) ?? []), ...add]);
+    this.listeners.forEach((fn) => fn());
+  }
+
+  /** Bring back everything deleted from this box's schedule. */
+  restore(boxId: number): void {
+    if (!this.byBox.delete(boxId)) return;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  /** Forget the boxes that no longer exist. */
+  keepOnly(boxIds: number[]): void {
+    for (const id of [...this.byBox.keys()]) if (!boxIds.includes(id)) this.byBox.delete(id);
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.push(fn);
+  }
 }
 
 /** Offsets within this distance are shown on the printout by default, m. */
@@ -170,6 +214,8 @@ export function scheduleRows(
   surface: SurfaceModel | null = null,
   /** Permit rules: offsets of services that trigger a permit are shown on the printout by default. */
   rules: PermitRule[] = [],
+  /** Services deleted from this box's schedule (keys): no row, no callout, no marker on the map. */
+  removed: ReadonlySet<string> = new Set(),
 ): ScheduleRow[] {
   const entries = engine.compute(
     ring,
@@ -221,7 +267,9 @@ export function scheduleRows(
       offset: offsetOf(entry, info.owner, edit, rules),
     };
   });
-  const grouped = groupBanks(rows, edits, ring, radius);
+  // Services deleted from this box's schedule are left out after banks are found, so deleting a row
+  // never regroups the others (a bank chained through a deleted cable stays one bank).
+  const grouped = groupBanks(rows, edits, ring, radius, removed);
   let n = 0;
   for (const r of grouped) r.id = r.excluded ? '–' : `S${++n}`;
   return grouped;
@@ -232,7 +280,7 @@ export function scheduleRows(
  * schedule, and banks of parallel services found automatically (same owner, type and QL; see
  * analysis/banks). A bank row stands where its first member was in the list.
  */
-function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radius: number): ScheduleRow[] {
+function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radius: number, removed: ReadonlySet<string>): ScheduleRow[] {
   const sets: { id: string; manual: boolean; keys: string[] }[] = [];
   // By hand: services sharing a group id.
   const manual = new Map<string, string[]>();
@@ -254,17 +302,21 @@ function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radiu
     candidates.push({ key: r.key, group, label: r.info.owner ?? '', lines });
   }
   if (candidates.length > 1) for (const keys of findBanks(candidates, ring, radius)) sets.push({ id: keys[0], manual: false, keys });
-  if (!sets.length) return rows;
+  const kept = rows.filter((r) => !removed.has(r.key));
+  if (!sets.length) return kept;
 
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const bankOf = new Map<string, ScheduleRow>();
-  for (const set of sets) {
+  for (const found of sets) {
+    // Deleted members leave the bank; a bank left with one member is just that service.
+    const set = { ...found, keys: found.keys.filter((k) => !removed.has(k)) };
+    if (set.keys.length < 2) continue;
     const bank = bankRow(set.id, set.manual, set.keys.map((k) => byKey.get(k)!));
     for (const k of set.keys) bankOf.set(k, bank);
   }
   const out: ScheduleRow[] = [];
   const placed = new Set<ScheduleRow>();
-  for (const r of rows) {
+  for (const r of kept) {
     const bank = bankOf.get(r.key);
     if (!bank) out.push(r);
     else if (!placed.has(bank)) {
@@ -284,7 +336,7 @@ function offsetOf(entry: ScheduleRow['entry'], owner: string | null, edit: RowEd
   if (entry.relation !== 'near' || !entry.points[0]) return null;
   const p = entry.points[0];
   const d = entry.distance;
-  const trigger = rules.find((r) => r.permit.trim() && Number.isFinite(r.distance) && ownerMatchesRule(owner, r) && d <= r.distance + 1e-6);
+  const trigger = rules.find((r) => r.permit.trim() && Number.isFinite(r.distance) && ownerMatchesRule(owner, r) && withinTrigger(d, r.distance));
   const reason = trigger ? `triggers ${trigger.permit.trim()}` : d <= OFFSET_DEFAULT_WITHIN + 1e-6 ? `within ${OFFSET_DEFAULT_WITHIN} m` : null;
   const shown = edit.offset === 'show' ? true : edit.offset === 'hide' ? false : reason !== null;
   return { from: p.onBox, to: p.at, distance: d, shown, reason };

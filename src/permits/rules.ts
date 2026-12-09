@@ -31,6 +31,15 @@ export function ruleOwnerKeys(owner: string): string[] {
   return [...keys];
 }
 
+/**
+ * Whether a service at `distance` (m) from the work area is within a rule's trigger distance.
+ * Inclusive, and judged on the distance as shown (to the centimetre): a service shown at "2.00 m" always
+ * triggers a 2 m rule, even if it is really 2.003 m away. That errs on the side of needing the permit.
+ */
+export function withinTrigger(distance: number, ruleDistance: number): boolean {
+  return Math.round(distance * 100) / 100 <= ruleDistance + 1e-9;
+}
+
 export function ownerMatchesRule(serviceOwner: string | null, rule: PermitRule): boolean {
   if (!serviceOwner) return false;
   const keys = ruleOwnerKeys(rule.owner);

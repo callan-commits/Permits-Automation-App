@@ -100,6 +100,24 @@ describe('finding banks of parallel services', () => {
 });
 
 describe('banks in the schedule', () => {
+  it('deleting a row does not regroup the others: a bank chained through a deleted cable stays one bank', () => {
+    // VicTrack and unknown cables interleaved: the unknown ones only chain through the VicTrack ones.
+    const fs = [cable(2.0), cable(2.1, UNKNOWN), cable(2.2), cable(2.3, UNKNOWN), cable(2.4), cable(2.5, UNKNOWN)];
+    const engine = new ScheduleEngine(drawing(fs));
+    const register = new ServiceRegister(memory());
+    const rows = scheduleRows(engine, register, new ScheduleEdits(), BOX);
+    expect(rows.map((r) => r.bank?.members.length)).toEqual([3, 3]);
+    const vt = rows.find((r) => r.info.owner === 'VicTrack')!;
+    const left = scheduleRows(engine, register, new ScheduleEdits(), BOX, undefined, null, [], new Set(rowKeys(vt)));
+    expect(left.map((r) => [r.info.owner, r.bank?.members.length])).toEqual([[null, 3]]);
+    // Deleting one member of a bank of two leaves a single service row.
+    const two = [cable(2.0), cable(2.1)];
+    const e2 = new ScheduleEngine(drawing(two));
+    const bank = scheduleRows(e2, register, new ScheduleEdits(), BOX)[0];
+    const one = scheduleRows(e2, register, new ScheduleEdits(), BOX, undefined, null, [], new Set([bank.bank!.members[0].key]));
+    expect(one.map((r) => [r.id, Boolean(r.bank)])).toEqual([['S1', false]]);
+  });
+
   it('a bank can be split, a member taken out, and put back', () => {
     const fs = [cable(2.0), cable(2.1), cable(2.2)];
     const edits = new ScheduleEdits();
