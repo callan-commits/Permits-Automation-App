@@ -1,4 +1,4 @@
-# Calvillo
+# GPP Automation System
 
 *Prototype app for preparing ground-penetration permits on rail jobs. The repository is named Permits-Automation-App.*
 
@@ -18,6 +18,7 @@ Working:
     - Each 12d model becomes a layer, and each string's attributes become its object data. Owner, service type and QL are read from `OWNER` / `TYPE` / `QUALITY_LEVEL`, or VicTrack's `VT_UTL_OWNER` etc.
     - Lines keep their 3D levels, and arcs, circles and single-point strings are drawn. A positive 12d radius is a clockwise arc.
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
+- **Several surveys at once**: open DWG, DXF or 12d files one after another, or pick several together (or drop them on the map); they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys open, each with ✕ to stop showing it. Opening a file with the same name again replaces it. Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Schedule edits are saved per survey, so they apply whatever a survey is shown with.
 - **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Drawing coordinates are never altered. The **Imagery** menu offers:
   - **Site imagery (4 Nov 2026)**, the default: the project's 7 cm aerial capture (SPA AWP 10 MARS1), served with the app. It covers about 4.7 × 4.8 km around the site; outside the flight area the map is dark.
   - **Esri World Imagery**, reprojected to fit.

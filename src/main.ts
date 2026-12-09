@@ -5,6 +5,7 @@ import View from 'ol/View';
 import { Rotate, ScaleLine, defaults as defaultControls } from 'ol/control';
 import type TileLayer from 'ol/layer/Tile';
 import { loadCadFile } from './cad/loader';
+import { type LoadedSurvey, mergeSurveys, surveyStorageId } from './cad/merge';
 import type { CadDrawing, CadFeature } from './cad/types';
 import { checkExtentLooksLikeMga, projection, registerCrs } from './geo/crs';
 import { BASEMAPS, type BasemapId, DEFAULT_BASEMAP, createBasemapLayer } from './map/basemaps';
@@ -51,7 +52,7 @@ const store = {
   },
 };
 
-/** Calvillo works in one grid only: MGA2020 Zone 55 (GDA2020). */
+/** The app works in one grid only: MGA2020 Zone 55 (GDA2020). */
 const crsCode = 'EPSG:7855';
 // Stored under a new key from v0.14.0, so everyone starts on the site imagery.
 let basemapId = (BASEMAPS.some((b) => b.id === store.get('imagery')) ? store.get('imagery') : DEFAULT_BASEMAP) as BasemapId;
@@ -107,7 +108,7 @@ setBasemap(basemapId);
 $('status-crs').textContent = 'MGA2020 Zone 55';
 {
   const v = $('status-version');
-  v.textContent = `Calvillo v${APP_VERSION}`;
+  v.textContent = `GPP Automation System v${APP_VERSION}`;
   v.title = `Version ${APP_VERSION} · build ${APP_COMMIT} · ${APP_BUILT}`;
 }
 
@@ -197,19 +198,32 @@ function busy(text: string | null) {
 }
 
 // ---- loading drawings ----
-async function openFile(name: string, buffer: ArrayBuffer) {
+// ---- utility surveys: one or several, shown together ----
+/** The utility surveys loaded, in the order opened. */
+let surveys: LoadedSurvey[] = [];
+let surveyCounter = 0;
+
+/**
+ * Open a utility survey and show it with any already open (one with the same file name is replaced).
+ * `fit` zooms to it.
+ */
+async function openFile(name: string, buffer: ArrayBuffer, fit = true) {
   busy(`Reading ${name}…`);
   try {
     const started = performance.now();
     const d = await loadCadFile(name, buffer, (stage) => busy(stage));
     busy('Preparing map…');
     await new Promise((r) => setTimeout(r, 0)); // let the message paint before the heavy step
-    showDrawing(d);
+    const same = surveys.findIndex((s) => s.drawing.fileName === d.fileName);
+    if (same >= 0) surveys[same] = { prefix: surveys[same].prefix, drawing: d };
+    else surveys.push({ prefix: surveys.length ? `${++surveyCounter + 1}~` : '', drawing: d });
+    showSurveys(fit ? d.focusExtent : null);
     const st = engine?.stats;
     const joins = st && st.services ? ` · ${st.joined.toLocaleString()} line pieces joined into ${st.services.toLocaleString()} services` : '';
     const obv = st && st.obvertsCovered ? ` · ${st.obvertsCovered} obverts on inverts (inverts used)` : '';
     const ql = st && st.qlBridged ? ` · ${st.qlBridged} QL section${st.qlBridged === 1 ? '' : 's'} (e.g. potholes) kept within ${st.qlBridged === 1 ? 'its service' : 'their services'}` : '';
-    toast(`Loaded ${name}: ${d.features.length.toLocaleString()} objects in ${((performance.now() - started) / 1000).toFixed(1)} s${joins}${obv}${ql}`);
+    const shown = surveys.length > 1 ? ` · ${surveys.length} surveys shown` : '';
+    toast(`Loaded ${name}: ${d.features.length.toLocaleString()} objects in ${((performance.now() - started) / 1000).toFixed(1)} s${shown}${joins}${obv}${ql}`);
   } catch (err) {
     console.error(err);
     toast((err as Error).message, true);
@@ -218,28 +232,53 @@ async function openFile(name: string, buffer: ArrayBuffer) {
   }
 }
 
-function showDrawing(d: CadDrawing) {
+/** Open several surveys in turn (e.g. picked together), zooming to all of them at the end. */
+async function openFiles(files: File[]) {
+  for (const f of files) await openFile(f.name, await f.arrayBuffer(), false);
+  if (drawing?.focusExtent) map.getView().fit(drawing.focusExtent, { padding: [40, 40, 40, 40], maxZoom: 21 });
+}
+
+/** Stop showing a survey. */
+function removeSurvey(fileName: string) {
+  surveys = surveys.filter((s) => s.drawing.fileName !== fileName);
+  if (!surveys.length) surveyCounter = 0;
+  showSurveys(null);
+}
+
+/** Show the open surveys together: the map, schedules, permits and printouts all use the combination. */
+function showSurveys(fitTo: CadDrawing['focusExtent']) {
+  const d = mergeSurveys(surveys);
   drawing = d;
   utilities.setDrawing(d);
-  engine = new ScheduleEngine(d);
-  edits.useDrawing(`${d.fileName}|${d.features.length}`);
-  const warning = checkExtentLooksLikeMga(d.focusExtent);
-  renderDrawingInfo($('drawing-info'), d, warning);
-  $('layer-count').textContent = String(d.layers.length);
+  engine = d ? new ScheduleEngine(d) : null;
+  edits.useSurveys(surveys.map((s) => ({ id: surveyStorageId(s.drawing), prefix: s.prefix })));
+  renderSurveys();
+  $('layer-count').textContent = d ? `${d.layers.length}${surveys.length > 1 ? ` · ${surveys.length} surveys` : ''}` : '';
   refreshLayers();
   if (feature) renderFeature();
   inspected = null;
   renderFeatureInfo($('inspect-info'), null);
   updateServiceNotice();
   renderBoxes();
-  if (d.focusExtent) map.getView().fit(d.focusExtent, { padding: [40, 40, 40, 40], maxZoom: 21 });
+  if (fitTo) map.getView().fit(fitTo, { padding: [40, 40, 40, 40], maxZoom: 21 });
+}
+
+function renderSurveys() {
+  renderDrawingInfo(
+    $('drawing-info'),
+    surveys.map((s) => s.drawing),
+    drawing,
+    drawing ? checkExtentLooksLikeMga(drawing.focusExtent) : null,
+    removeSurvey,
+  );
 }
 
 $<HTMLInputElement>('file-input').addEventListener('change', async (e) => {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (file) await openFile(file.name, await file.arrayBuffer());
+  const files = [...(input.files ?? [])];
   input.value = '';
+  if (files.length === 1) await openFile(files[0].name, await files[0].arrayBuffer());
+  else if (files.length) await openFiles(files);
 });
 
 // ---- feature survey (ground levels, for depths) ----
@@ -362,10 +401,10 @@ mapWrap.addEventListener('drop', async (e) => {
   e.preventDefault();
   dragDepth = 0;
   $('drop-overlay').hidden = true;
-  const file = e.dataTransfer?.files?.[0];
-  if (!file) return;
-  if (!/\.(dwg|dxf|12daz?)$/i.test(file.name)) return toast('Please drop a .dwg, .dxf or .12daz file', true);
-  await openFile(file.name, await file.arrayBuffer());
+  const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(dwg|dxf|12daz?)$/i.test(f.name));
+  if (!files.length) return toast('Please drop .dwg, .dxf or .12daz files', true);
+  if (files.length === 1) await openFile(files[0].name, await files[0].arrayBuffer());
+  else await openFiles(files);
 });
 
 // ---- layers panel ----
@@ -563,4 +602,4 @@ map.on('moveend', () => {
 });
 
 // Expose for debugging / automated tests.
-(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, rowsForBox, deletedRows, getDrawing: () => drawing, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
+(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, rowsForBox, deletedRows, getDrawing: () => drawing, getSurveys: () => surveys.map((s) => s.drawing.fileName), removeSurvey, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };

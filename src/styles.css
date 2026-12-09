@@ -227,3 +227,11 @@ select { max-width: 175px; }
 .fs-layers li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 1px 0; }
 .fs-layers label { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
 .tag-warn { font-size: 10px; color: #ffcc00; border: 1px solid #ffcc00; border-radius: 6px; padding: 0 4px; white-space: nowrap; }
+
+/* Surveys shown together (Layers panel). */
+.survey-list { list-style: none; margin: 0; padding: 0; }
+.survey-list li { display: flex; align-items: center; gap: 6px; }
+.survey-list li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.survey-list .survey-remove { padding: 0 6px; line-height: 16px; }
+.drawing-mini .kv { grid-template-columns: auto minmax(0, 1fr); }
+.drawing-mini .kv dd { min-width: 0; }

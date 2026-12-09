@@ -226,7 +226,7 @@ export class ScheduleDialog {
       return;
     }
     const popped = this.isPoppedOut;
-    if (popped) this.popup!.document.title = `${data.name}: services schedule – Calvillo`;
+    if (popped) this.popup!.document.title = `${data.name}: services schedule – GPP Automation System`;
     const { name, rows, permits, ruleCount, deleted: deletedCount } = data;
     const needing = rows.filter((r) => !r.excluded && (r.needs.type || r.needs.owner || r.needs.rl)).length;
     for (const k of [...this.picked]) if (!rows.some((r) => r.key === k)) this.picked.delete(k);
