@@ -29,6 +29,16 @@ const SURFACE_METHOD: Record<string, string> = {
 };
 
 const GEOMETRY_KEY = 'calvillo.schedulePanel.v1';
+
+/** Saving owners and types: the only service data ever saved, and only when the user asks. */
+export interface SaveOwnersTypes {
+  /** What Save would keep: schedule owner/type entries and layer settings. */
+  pending(): { entries: number; layers: number };
+  save(): { entries: number; layers: number };
+  /** When last saved for the surveys shown, if ever. */
+  saved(): { entries: number; savedAt: string } | null;
+  clear(): void;
+}
 const POPUP_NAME = 'calvillo-schedule';
 
 interface Geometry {
@@ -45,6 +55,8 @@ export class ScheduleDialog {
   private popup: Window | null = null;
   private boxId: number | null = null;
   private geometry: Geometry | null = loadGeometry();
+  /** Asking whether to save owners and types. */
+  private confirmingSave = false;
   /** Rows ticked for grouping by hand (row keys), for the box showing. */
   private picked = new Set<string>();
 
@@ -57,6 +69,8 @@ export class ScheduleDialog {
     private toast: (m: string, isError?: boolean) => void = () => {},
     /** Delete services (keys) from a box's schedule, or bring back all deleted from it. */
     private deletions: { delete(boxId: number, rows: string[][]): void; restore(boxId: number): void } = { delete() {}, restore() {} },
+    /** Saving owners and types (the only thing ever saved, and only on request). */
+    private saving: SaveOwnersTypes = { pending: () => ({ entries: 0, layers: 0 }), save: () => ({ entries: 0, layers: 0 }), saved: () => null, clear() {} },
   ) {
     this.panel = document.createElement('dialog');
     this.panel.className = 'services-dialog schedule-dialog schedule-panel';
@@ -257,7 +271,7 @@ export class ScheduleDialog {
           <thead><tr><th>ID</th><th>Service type</th><th>Owner</th><th>QL</th><th class="num">Distance</th><th title="Show the offset from the box on the printout">Offset</th><th>RL</th><th>Surface / depth</th><th>Include</th><th>Details / layer</th></tr></thead>
           <tbody>${rows.map((r) => this.row(r)).join('')}</tbody></table>`
           : `<p class="muted">No services within this distance of the box.${deletedCount ? ` <button type="button" class="btn small sch-restore">Restore deleted (${deletedCount})</button>` : ''}</p>`
-      }</div>
+      }${this.saveBar()}</div>
       <datalist id="sched-type-options">${SERVICE_TYPES.map((t) => `<option value="${esc(t.name)}">`).join('')}</datalist>
       <datalist id="sched-owner-options">${OWNERS.map((o) => `<option value="${esc(o.name)}">`).join('')}</datalist>`;
     const body = target.querySelector<HTMLElement>('.dlg-body')!;
@@ -284,6 +298,26 @@ export class ScheduleDialog {
     });
     target.querySelector('.sch-restore')?.addEventListener('click', () => {
       if (this.boxId !== null) this.deletions.restore(this.boxId);
+    });
+    // Saving owners and types: asks first.
+    target.querySelector('.sch-save')?.addEventListener('click', () => {
+      this.confirmingSave = true;
+      this.render();
+    });
+    target.querySelector('.sch-save-cancel')?.addEventListener('click', () => {
+      this.confirmingSave = false;
+      this.render();
+    });
+    target.querySelector('.sch-save-yes')?.addEventListener('click', () => {
+      this.confirmingSave = false;
+      const n = this.saving.save();
+      this.toast(`Saved ${n.entries} owner/type entr${n.entries === 1 ? 'y' : 'ies'}${n.layers ? ` and ${n.layers} layer setting${n.layers === 1 ? '' : 's'}` : ''} in this browser.`);
+      this.render();
+    });
+    target.querySelector('.sch-save-clear')?.addEventListener('click', () => {
+      this.saving.clear();
+      this.toast('Saved owners and types cleared (what you entered this session stays until the page is closed).');
+      this.render();
     });
     for (const tr of body.querySelectorAll<HTMLTableRowElement>('tr[data-key]')) {
       const key = tr.dataset.key!;
@@ -386,6 +420,24 @@ export class ScheduleDialog {
           : `<b>Depth ${p.depth.toFixed(3)}</b>`;
     return `<td class="${r.needs.surface && !r.excluded ? 'needs-input' : ''}"><input class="sch-surface" value="${esc(value)}" placeholder="Not found: enter" title="Ground surface at the called-out point" />
       <div class="src sch-surface-note" title="${esc(s.detail)}">${depth} · ${SURFACE_METHOD[s.method] ?? esc(s.method)}${s.method === 'edit' ? ' <button type="button" class="btn small sch-surface-clear" title="Go back to the feature survey">Clear</button>' : ''}</div></td>`;
+  }
+
+  /**
+   * The quiet line at the foot of the schedule: edits are for this session only; owners and types can be
+   * saved (after confirming) so they're filled in next time this survey is opened in this browser.
+   */
+  private saveBar(): string {
+    const pending = this.saving.pending();
+    const saved = this.saving.saved();
+    const what = `${pending.entries} owner/type entr${pending.entries === 1 ? 'y' : 'ies'}${pending.layers ? ` and ${pending.layers} layer setting${pending.layers === 1 ? '' : 's'}` : ''}`;
+    if (this.confirmingSave)
+      return `<div class="sch-save-bar confirm">Save ${what} for this survey in this browser? They'll be filled in next time it's opened here. Nothing else is saved (RLs, surfaces, Include, offsets, splits, banks and groups never are).
+        <button type="button" class="btn small primary sch-save-yes">Save</button> <button type="button" class="btn small sch-save-cancel">Cancel</button></div>`;
+    const when = saved ? new Date(saved.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="sch-save-bar">Edits are for this session only.
+      <button type="button" class="link-btn sch-save" ${pending.entries + pending.layers ? '' : 'disabled'} title="Keep the owners and types entered (and nothing else) for next time this survey is opened in this browser">Save owners &amp; types…</button>${
+        saved ? ` · Saved ${esc(when)} <button type="button" class="link-btn sch-save-clear" title="Forget the saved owners and types for this survey">Clear saved</button>` : ''
+      }</div>`;
   }
 
   /** Details of a bank: how it was formed, its members (each can be taken out), and Split / Ungroup. */

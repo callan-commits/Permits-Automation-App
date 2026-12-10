@@ -5,6 +5,7 @@ import View from 'ol/View';
 import { Rotate, ScaleLine, defaults as defaultControls } from 'ol/control';
 import type TileLayer from 'ol/layer/Tile';
 import { loadCadFile } from './cad/loader';
+import { freshStartOnce } from './services/freshStart';
 import { type LoadedSurvey, mergeSurveys, surveyStorageId } from './cad/merge';
 import type { CadDrawing, CadFeature } from './cad/types';
 import { checkExtentLooksLikeMga, projection, registerCrs } from './geo/crs';
@@ -73,6 +74,8 @@ function makeView(code: string, center?: number[], resolution?: number, rotation
 }
 
 const utilities = new UtilityLayers();
+// Once, on the first run of v0.18.0: wipe service data saved by earlier versions (see freshStart.ts).
+freshStartOnce();
 const register = new ServiceRegister();
 utilities.setOverheadTest((layer) => register.isOverhead(layer));
 let inspected: CadFeature | null = null;
@@ -492,6 +495,15 @@ const scheduleDialog = new ScheduleDialog(
   () => renderBoxes(),
   toast,
   deletedRows,
+  {
+    pending: () => ({ entries: edits.ownersTypesCount(), layers: register.ownersTypesCount() }),
+    save: () => ({ entries: edits.saveOwnersTypes(), layers: register.saveOwnersTypes() }),
+    saved: () => edits.savedInfo(),
+    clear: () => {
+      edits.clearSaved();
+      register.clearSaved();
+    },
+  },
 );
 /** Open a box's schedule, then shift the map so the box isn't hidden behind the schedule panel. */
 function openSchedule(id: number) {

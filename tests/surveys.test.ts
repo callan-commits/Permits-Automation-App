@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mergeSurveys, surveyStorageId } from '../src/cad/merge';
+import { freshStartOnce } from '../src/services/freshStart';
 import { ScheduleEngine } from '../src/analysis/schedule';
 import type { CadDrawing, CadFeature, XY } from '../src/cad/types';
 import { ServiceRegister } from '../src/services/register';
@@ -51,12 +52,8 @@ describe('several surveys shown together', () => {
     expect(mergeSurveys([])).toBeNull();
   });
 
-  it("saves each survey's schedule edits on their own, so they apply whatever it's shown with", () => {
+  it("saves nothing by default; Save keeps each survey's owners and types (only) on their own, for any combination", () => {
     const [da, db] = [a(), b()];
-    const both = mergeSurveys([
-      { prefix: '', drawing: da },
-      { prefix: '2~', drawing: db },
-    ])!;
     const edits = new ScheduleEdits();
     edits.useSurveys([
       { id: surveyStorageId(da), prefix: '' },
@@ -64,20 +61,51 @@ describe('several surveys shown together', () => {
     ]);
     const keyA = `F:12d-1:12D_SUPER`;
     const keyB = `F:2~12d-1:12D_SUPER`;
-    expect(both.features.some((f) => `F:${f.handle}:${f.entityType}` === keyB)).toBe(true);
-    edits.set(keyA, { owner: 'Telstra' });
-    edits.set(keyB, { owner: 'VicTrack', unbanked: 'J:F:2~12d-1:12D_SUPER' });
-    // B alone, later (with no prefix): its edit is there, A's isn't.
+    edits.set(keyA, { owner: 'Telstra', rl: '31.2', excluded: true, offset: 'show' });
+    edits.set(keyB, { owner: 'VicTrack', type: 'Comms', surface: '33.1', split: true, unbanked: 'J:F:2~12d-1:12D_SUPER', group: 'M1' });
+    // Nothing saved by default.
+    const fresh = new ScheduleEdits();
+    fresh.useDrawing(surveyStorageId(db));
+    expect(fresh.get('F:12d-1:12D_SUPER')).toEqual({});
+    expect(fresh.savedInfo()).toBeNull();
+    // Save: owners and types only.
+    expect(edits.ownersTypesCount()).toBe(2);
+    expect(edits.saveOwnersTypes(new Date('2026-12-10T02:30:00Z'))).toBe(2);
     const alone = new ScheduleEdits();
     alone.useDrawing(surveyStorageId(db));
-    expect(alone.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack', unbanked: 'J:F:12d-1:12D_SUPER' });
-    // B shown first this time, A second with a prefix: both edits land on the right objects.
+    expect(alone.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack', type: 'Comms' });
+    expect(alone.savedInfo()).toEqual({ entries: 1, savedAt: '2026-12-10T02:30:00.000Z' });
+    // Shown the other way round: each survey's owner lands on its own objects.
     const swapped = new ScheduleEdits();
     swapped.useSurveys([
       { id: surveyStorageId(db), prefix: '' },
       { id: surveyStorageId(da), prefix: '3~' },
     ]);
-    expect(swapped.get('F:12d-1:12D_SUPER').owner).toBe('VicTrack');
-    expect(swapped.get('F:3~12d-1:12D_SUPER').owner).toBe('Telstra');
+    expect(swapped.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack', type: 'Comms' });
+    expect(swapped.get('F:3~12d-1:12D_SUPER')).toEqual({ owner: 'Telstra' });
+    // Edits made after saving aren't saved until Save is pressed again.
+    swapped.set('F:12d-1:12D_SUPER', { owner: 'Jemena' });
+    const again = new ScheduleEdits();
+    again.useDrawing(surveyStorageId(db));
+    expect(again.get('F:12d-1:12D_SUPER').owner).toBe('VicTrack');
+    // Clear saved.
+    again.clearSaved();
+    const cleared = new ScheduleEdits();
+    cleared.useDrawing(surveyStorageId(db));
+    expect(cleared.get('F:12d-1:12D_SUPER')).toEqual({});
+  });
+});
+
+describe('fresh start on the first run of v0.18.0', () => {
+  it('wipes service data saved by earlier versions once, keeping display preferences', () => {
+    const keys = ['permits.scheduleEdits.v1:A.12daz|944', 'permits.serviceRegister.v1', 'permits.rules.v2', 'calvillo.featureLayers.F.dwg', 'permits.imagery', 'calvillo.schedulePanel.v1'];
+    const m = new Map(keys.map((k) => [k, 'x']));
+    const storage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } } as unknown as Storage;
+    expect(freshStartOnce(storage)).toBe(4);
+    expect([...m.keys()].filter((k) => !k.startsWith('permits.freshStart'))).toEqual(['permits.imagery', 'calvillo.schedulePanel.v1']);
+    // Only once: data saved afterwards (with Save) stays.
+    m.set('permits.serviceRegister.v1', 'y');
+    expect(freshStartOnce(storage)).toBe(0);
+    expect(m.get('permits.serviceRegister.v1')).toBe('y');
   });
 });

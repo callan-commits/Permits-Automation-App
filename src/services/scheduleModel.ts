@@ -170,25 +170,90 @@ export class ScheduleEdits {
   }
 
   /**
-   * Switch to the edits for several surveys shown together. Each survey's edits are saved on their own,
-   * without its prefix, so they apply whatever it is shown with.
+   * Switch to the edits for several surveys shown together. Edits last for the session only, except
+   * owners and types the user has chosen to save (saveOwnersTypes), which are filled in again here.
    */
   useSurveys(surveys: { id: string; prefix: string }[]): void {
     this.surveys = surveys;
     this.edits = {};
     for (const s of surveys) {
-      try {
-        const raw = localStorage.getItem(ScheduleEdits.storageKey(s.id));
-        const stored = raw ? (JSON.parse(raw) as Record<string, RowEdit>) : {};
-        for (const [k, e] of Object.entries(stored)) this.edits[withPrefix(k, s.prefix)] = e.unbanked ? { ...e, unbanked: withPrefix(e.unbanked, s.prefix) } : e;
-      } catch {
-        /* none saved */
+      const saved = ScheduleEdits.readSaved(s.id);
+      for (const [k, e] of Object.entries(saved?.edits ?? {})) {
+        const kept: RowEdit = {};
+        if (e.owner) kept.owner = e.owner;
+        if (e.type) kept.type = e.type;
+        if (kept.owner || kept.type) this.edits[withPrefix(k, s.prefix)] = kept;
       }
     }
   }
 
+  /**
+   * Owners and types saved by the user, per survey (file name and object count), without the survey's
+   * key prefix. Nothing else is ever saved: RLs, surfaces, Include, offsets, splits, banks and groups
+   * last for the session only (Callan, 10 Dec).
+   */
   private static storageKey(id: string): string {
-    return `permits.scheduleEdits.v1:${id}`;
+    return `permits.savedOwnersTypes.v2:${id}`;
+  }
+
+  private static readSaved(id: string): { savedAt: string; edits: Record<string, { owner?: string; type?: string }> } | null {
+    try {
+      const raw = localStorage.getItem(ScheduleEdits.storageKey(id));
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Owner and type entries for the surveys shown (what Save would keep). */
+  ownersTypesCount(): number {
+    return Object.values(this.edits).filter((e) => e.owner || e.type).length;
+  }
+
+  /** When owners and types were last saved for the surveys shown (latest), and how many; null if never. */
+  savedInfo(): { entries: number; savedAt: string } | null {
+    let entries = 0;
+    let savedAt = '';
+    for (const s of this.surveys) {
+      const saved = ScheduleEdits.readSaved(s.id);
+      if (!saved) continue;
+      entries += Object.keys(saved.edits).length;
+      if (saved.savedAt > savedAt) savedAt = saved.savedAt;
+    }
+    return savedAt ? { entries, savedAt } : null;
+  }
+
+  /** Save the owners and types entered for the surveys shown (only when the user asks). Returns how many. */
+  saveOwnersTypes(now = new Date()): number {
+    let total = 0;
+    for (const sv of this.surveys) {
+      const own: Record<string, { owner?: string; type?: string }> = {};
+      for (const [k, e] of Object.entries(this.edits)) {
+        if (prefixOf(k) !== sv.prefix || !(e.owner || e.type)) continue;
+        own[withoutPrefix(k, sv.prefix)] = { ...(e.owner ? { owner: e.owner } : {}), ...(e.type ? { type: e.type } : {}) };
+      }
+      total += Object.keys(own).length;
+      try {
+        if (Object.keys(own).length) localStorage.setItem(ScheduleEdits.storageKey(sv.id), JSON.stringify({ savedAt: now.toISOString(), edits: own }));
+        else localStorage.removeItem(ScheduleEdits.storageKey(sv.id));
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    this.listeners.forEach((fn) => fn());
+    return total;
+  }
+
+  /** Forget the saved owners and types of the surveys shown (what's entered this session stays). */
+  clearSaved(): void {
+    for (const sv of this.surveys) {
+      try {
+        localStorage.removeItem(ScheduleEdits.storageKey(sv.id));
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    this.listeners.forEach((fn) => fn());
   }
 
   onChange(fn: () => void): void {
@@ -225,17 +290,7 @@ export class ScheduleEdits {
     }
     if (Object.keys(next).length) this.edits[key] = next;
     else delete this.edits[key];
-    try {
-      // Each survey's edits saved on their own, without its prefix.
-      for (const sv of this.surveys) {
-        const own: Record<string, RowEdit> = {};
-        for (const [k, e] of Object.entries(this.edits))
-          if (prefixOf(k) === sv.prefix) own[withoutPrefix(k, sv.prefix)] = e.unbanked ? { ...e, unbanked: withoutPrefix(e.unbanked, sv.prefix) } : e;
-        localStorage.setItem(ScheduleEdits.storageKey(sv.id), JSON.stringify(own));
-      }
-    } catch {
-      /* session only */
-    }
+    // Not saved: edits last for this session unless the user saves owners and types.
     this.listeners.forEach((fn) => fn());
   }
 }
@@ -334,8 +389,10 @@ function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radiu
     const lines = run.features.filter((f) => f.kind === 'line').map((f) => (f as { coords: XY[] }).coords);
     if (!lines.length || lines.length !== run.features.length) continue;
     // Chained by type and QL (the physical bank), then called out per owner (unknown owners together).
-    const group = [r.excluded ? 'x' : '', r.info.type, r.info.ql ?? '', r.info.overhead ? 'oh' : ''].join('\u0001');
-    candidates.push({ key: r.key, group, label: r.info.owner ?? '', lines });
+    // Included or not, a cable is still part of the physical bank (so leaving some out doesn't split
+    // the rest); only those included alike, of one owner, are called out together.
+    const group = [r.info.type, r.info.ql ?? '', r.info.overhead ? 'oh' : ''].join('\u0001');
+    candidates.push({ key: r.key, group, label: `${r.excluded ? 'x' : ''}\u0001${r.info.owner ?? ''}`, lines });
   }
   if (candidates.length > 1) for (const keys of findBanks(candidates, ring, radius)) sets.push({ id: keys[0], manual: false, keys });
   const kept = rows.filter((r) => !removed.has(r.key));
