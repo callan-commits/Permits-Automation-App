@@ -169,6 +169,15 @@ describe('banks in the schedule', () => {
     expect(rows[0].bank?.members).toHaveLength(4);
   });
 
+  it('leaving a bank off the plan does not split it, even when it chains through other cables', () => {
+    const fs = [cable(2.0), cable(2.1, UNKNOWN), cable(2.2), cable(2.3, UNKNOWN), cable(2.4), cable(2.5, UNKNOWN)];
+    const edits = new ScheduleEdits();
+    const unknown = rowsOf(fs, edits).find((r) => !r.info.owner)!;
+    edits.setMany(rowKeys(unknown), { excluded: true });
+    const rows = rowsOf(fs, edits);
+    expect(rows.map((r) => [r.info.owner, r.excluded, r.bank?.members.length]).sort()).toEqual([[null, true, 3], ['VicTrack', false, 3]]);
+  });
+
   it('a bank left off the plan is one excluded row with no callout', () => {
     const fs = [cable(2.0), cable(2.1)];
     const edits = new ScheduleEdits();

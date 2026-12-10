@@ -235,3 +235,11 @@ select { max-width: 175px; }
 .survey-list .survey-remove { padding: 0 6px; line-height: 16px; }
 .drawing-mini .kv { grid-template-columns: auto minmax(0, 1fr); }
 .drawing-mini .kv dd { min-width: 0; }
+
+/* Schedule foot: edits are for the session; owners and types can be saved on request. */
+.sch-save-bar { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+.sch-save-bar.confirm { color: var(--text); padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel-2); }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent, #f5c400); cursor: pointer; font: inherit; text-decoration: underline; }
+.link-btn[disabled] { color: var(--muted); cursor: default; text-decoration: none; opacity: 0.7; }
+/* Schedule: its body is the scroller, so headings stick to its top, above the rows' inputs. */
+.schedule-panel .sched-table th { top: 0; z-index: 2; }

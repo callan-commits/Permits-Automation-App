@@ -10,6 +10,19 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.18.0 (10 Dec 2026)
+
+- **Nothing is saved automatically any more.** Schedule edits and layer settings (**Services…**) now last for the session only. Before, they were kept in the browser, so an owner typed in for one job showed up next time.
+- **Save owners & types…**: a small link at the foot of the schedule.
+  - **Asks first**, saying how many entries will be kept.
+  - **What it keeps:** only owners and service types, for the survey and for layers, in this browser.
+  - **Never kept:** RLs, surfaces, Include, offset ticks, splits, banks and groups.
+  - **Afterwards:** the foot shows when it was saved, with **Clear saved** to forget it.
+- **Fresh start:** the first time v0.18.0 opens, everything previously kept is cleared: schedule edits, layer settings, hand-edited permit rules and feature-survey layer ticks. The imagery choice and the schedule panel's position are kept.
+- **Fixes:**
+  - The schedule's column headings no longer overlap the rows when scrolling.
+  - Leaving some cables of a bank off the plan no longer splits the rest of the bank.
+
 ## v0.17.0 (7 Dec 2026)
 
 - **Renamed** to **GPP Automation System** (for now): header, browser tab, status bar, schedule pop-out window and PDF author. Saved settings carry over.

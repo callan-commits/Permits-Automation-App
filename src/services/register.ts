@@ -242,7 +242,11 @@ function readInfo(meta: CadMeta | undefined): DataInfo {
 
 // ---------- register ----------
 
-const STORAGE_KEY = 'permits.serviceRegister.v1';
+/**
+ * Layer owners and types the user has chosen to save (with the schedule's Save button). Layer settings
+ * otherwise last for the session only; overhead and "not a service" are never saved.
+ */
+const STORAGE_KEY = 'permits.layerOwnersTypes.v2';
 
 export interface LayerSummary {
   layer: string;
@@ -270,9 +274,41 @@ export class ServiceRegister {
     this.settings = {};
     try {
       const raw = this.storage?.getItem(STORAGE_KEY);
-      if (raw) this.settings = JSON.parse(raw) ?? {};
+      const saved = raw ? (JSON.parse(raw) as Record<string, LayerSetting>) : {};
+      for (const [layer, s] of Object.entries(saved ?? {})) {
+        const kept: LayerSetting = {};
+        if (s.owner) kept.owner = s.owner;
+        if (s.type) kept.type = s.type;
+        if (kept.owner || kept.type) this.settings[layer] = kept;
+      }
     } catch {
       this.settings = {};
+    }
+  }
+
+  /** Layers with an owner or type set (what Save would keep). */
+  ownersTypesCount(): number {
+    return Object.values(this.settings).filter((s) => s.owner || s.type).length;
+  }
+
+  /** Save the layer owners and types set (only when the user asks). Returns how many layers. */
+  saveOwnersTypes(): number {
+    const own: Record<string, LayerSetting> = {};
+    for (const [layer, s] of Object.entries(this.settings)) if (s.owner || s.type) own[layer] = { ...(s.owner ? { owner: s.owner } : {}), ...(s.type ? { type: s.type } : {}) };
+    try {
+      this.storage?.setItem(STORAGE_KEY, JSON.stringify(own));
+    } catch {
+      /* storage unavailable */
+    }
+    return Object.keys(own).length;
+  }
+
+  /** Forget the saved layer owners and types (what's set this session stays). */
+  clearSaved(): void {
+    try {
+      this.storage?.setItem(STORAGE_KEY, '{}');
+    } catch {
+      /* storage unavailable */
     }
   }
 
@@ -294,13 +330,11 @@ export class ServiceRegister {
     if (next.owner) next.owner = normaliseOwner(next.owner);
     if (Object.keys(next).length) this.settings[layer] = next;
     else delete this.settings[layer];
-    this.save();
     this.listeners.forEach((fn) => fn());
   }
 
   resetLayer(layer: string): void {
     delete this.settings[layer];
-    this.save();
     this.listeners.forEach((fn) => fn());
   }
 
@@ -403,13 +437,6 @@ export class ServiceRegister {
     return rows;
   }
 
-  private save() {
-    try {
-      this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.settings));
-    } catch {
-      /* storage unavailable: settings last for this session only */
-    }
-  }
 }
 
 function safeLocalStorage(): Storage | null {

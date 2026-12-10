@@ -116,15 +116,20 @@ describe('resolution order', () => {
     expect(reg.resolve(line('UNKNOWN SERVICE'))).toMatchObject({ type: null, owner: null, overhead: false });
   });
 
-  it('remembers layer edits across sessions and can reset them', () => {
+  it('keeps layer edits for the session only, unless owners and types are saved (and nothing else is)', () => {
     const store = memoryStorage();
     const a = new ServiceRegister(store);
-    a.setLayer('UNKNOWN SERVICE', { type: 'Water', owner: 'yvw', overhead: false });
-    const b = new ServiceRegister(store);
-    expect(b.resolve(line('UNKNOWN SERVICE'))).toMatchObject({ type: 'Water', owner: 'Yarra Valley Water', overhead: false });
-    b.setLayer('UNKNOWN SERVICE', { type: '' });
-    expect(b.layerSetting('UNKNOWN SERVICE')).toEqual({ owner: 'Yarra Valley Water', overhead: false });
-    b.resetLayer('UNKNOWN SERVICE');
+    a.setLayer('UNKNOWN SERVICE', { type: 'Water', owner: 'yvw', overhead: true, ignore: false });
+    expect(a.resolve(line('UNKNOWN SERVICE'))).toMatchObject({ type: 'Water', owner: 'Yarra Valley Water', overhead: true });
+    // Not saved by default.
+    expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({});
+    // Saved on request: owner and type only (overhead is never saved).
+    expect(a.saveOwnersTypes()).toBe(1);
+    expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({ type: 'Water', owner: 'Yarra Valley Water' });
+    a.setLayer('OTHER', { ignore: true });
+    a.saveOwnersTypes();
+    expect(new ServiceRegister(store).isService('OTHER')).toBe(true);
+    a.clearSaved();
     expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({});
   });
 

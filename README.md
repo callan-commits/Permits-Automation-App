@@ -18,7 +18,7 @@ Working:
     - Each 12d model becomes a layer, and each string's attributes become its object data. Owner, service type and QL are read from `OWNER` / `TYPE` / `QUALITY_LEVEL`, or VicTrack's `VT_UTL_OWNER` etc.
     - Lines keep their 3D levels, and arcs, circles and single-point strings are drawn. A positive 12d radius is a clockwise arc.
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
-- **Several surveys at once**: open DWG, DXF or 12d files one after another, or pick several together (or drop them on the map); they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys open, each with ✕ to stop showing it. Opening a file with the same name again replaces it. Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Schedule edits are saved per survey, so they apply whatever a survey is shown with.
+- **Several surveys at once**: open DWG, DXF or 12d files one after another, or pick several together (or drop them on the map); they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys open, each with ✕ to stop showing it. Opening a file with the same name again replaces it. Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Saved owners and types are kept per survey, so they apply whatever a survey is shown with.
 - **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Drawing coordinates are never altered. The **Imagery** menu offers:
   - **Site imagery (4 Nov 2026)**, the default: the project's 7 cm aerial capture (SPA AWP 10 MARS1), served with the app. It covers about 4.7 × 4.8 km around the site; outside the flight area the map is dark.
   - **Esri World Imagery**, reprojected to fit.
@@ -37,7 +37,7 @@ Working:
 - **Rotate the map**: use the rotation box (type degrees, or ±15° buttons), **North up**, **Align to box** (puts the selected box's long side left to right), Alt+Shift+drag, or a two-finger twist. The north arrow always shows grid north.
 - **Service register** (**Services…** in the Layers panel): each layer's service type, owner and overhead flag.
   - Values come from object data where present (OWNER / SERVICE / QL attributes or `KEY=VALUE` XDATA), otherwise they're guessed from the layer name (e.g. `GAS-MULTINET` → Gas, Multinet Gas; `OH`, `OVERHEAD`, `AERIAL` → overhead).
-  - Unknowns are highlighted for you to fill in. Edits are remembered in the browser for any drawing using the same layer names.
+  - Unknowns are highlighted for you to fill in. Edits last for the session; **Save owners & types…** at the foot of the schedule keeps the owners and types in that browser for any drawing using the same layer names.
   - Owner abbreviations are recognised (Metro Trains Melbourne → shown as MTM; UE → United Energy, SEW → South East Water…).
   - Overhead services are drawn dashed.
 - **Box schedule**: for each box, every service within 10 m (box card summary, plus **Open schedule** for the full table):
@@ -49,7 +49,8 @@ Working:
   - **RLs**, best source first: the line's own 3D levels interpolated at that exact point, the object's elevation, an RL attribute, then a nearby "RL 12.345" text label. The source is shown, and a level of exactly 0 counts as not set.
   - "~" marks levels not surveyed to QL-A, as on existing markups.
   - Pits and other block symbols are treated as one item.
-  - Unknown owner, type or RL is highlighted. Type over any value to correct it, or untick to leave a service off. Edits are remembered per drawing.
+  - Unknown owner, type or RL is highlighted. Type over any value to correct it, or untick to leave a service off. Edits last for the session only (see **Saving** below).
+  - **Saving:** nothing is saved automatically, and the survey file is never changed. At the foot of the schedule, **Save owners & types…** asks first, then keeps only owners and service types (for this survey, and for layers set under **Services…**) in this browser, to be filled in next time. RLs, surfaces, Include, offset ticks, splits, banks and groups are never saved. **Clear saved** forgets them.
   - **Joined services:** pieces of one service that meet end to end are joined into one row and one S number.
     - Pieces join when their ends meet within 1 cm on the same layer, with the same owner, type and QL; a QL change keeps them apart.
     - At a branch, only the straight-on pair is joined.
