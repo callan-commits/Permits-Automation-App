@@ -34,7 +34,7 @@ Working:
   - Work areas show bright green with a 40% fill (a white dashed edge when selected).
   - Select a box to edit it: drag inside to move it, drag a corner to reshape it, click an edge to add a corner, and Alt+click a corner to remove it. Shapes whose edges cross are rejected.
   - The box card shows area, perimeter, extents, bearing, centre and every corner in MGA (with **Copy corners**). **Services within 10 m** is collapsed until clicked.
-- **Rotate the map**: use the rotation box (type degrees, or ±15° buttons), **North up**, **Align to box** (puts the selected box's long side left to right), Alt+Shift+drag, or a two-finger twist. The north arrow always shows grid north.
+- **Rotate the map**: use the rotation box (type degrees, or ±15° buttons), **North up**, **Align to box** (puts the selected box's long side left to right), **right-click and drag** on the map (the map turns with the pointer, around the centre of the view; the box shows the angle to 0.1°), Alt+Shift+drag, or a two-finger twist. The north arrow always shows grid north.
 - **Service register** (**Services…** in the Layers panel): each layer's service type, owner and overhead flag.
   - Values come from object data where present (OWNER / SERVICE / QL attributes or `KEY=VALUE` XDATA), otherwise they're guessed from the layer name (e.g. `GAS-MULTINET` → Gas, Multinet Gas; `OH`, `OVERHEAD`, `AERIAL` → overhead).
   - Unknowns are highlighted for you to fill in. Edits last for the session; **Save owners & types…** at the foot of the schedule keeps the owners and types in that browser for any drawing using the same layer names.

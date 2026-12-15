@@ -10,6 +10,14 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.19.0 (16 Dec 2026)
+
+- **Rotate the map by right-click and drag:** hold the right mouse button anywhere on the map and drag around the centre; the map turns with the pointer.
+  - The rotation box (top right) still sets an exact angle, and shows the dragged angle, rounded to 0.1°.
+  - A plain right-click does nothing, and the browser's right-click menu no longer appears over the map.
+  - Right-dragging never pans, draws, moves a box or adds a corner.
+  - The ±15° buttons, **North up**, **Align to box**, Alt+Shift+drag and two-finger twist still work.
+
 ## v0.18.0 (10 Dec 2026)
 
 - **Nothing is saved automatically any more.** Schedule edits and layer settings (**Services…**) now last for the session only. Before, they were kept in the browser, so an owner typed in for one job showed up next time.
