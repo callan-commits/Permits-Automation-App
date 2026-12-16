@@ -1,3 +1,4 @@
+import { enableRightDragRotate } from './map/rightDragRotate';
 import 'ol/ol.css';
 import './styles.css';
 import Map from 'ol/Map';
@@ -94,6 +95,7 @@ const map = new Map({
   layers: [utilities.geometryLayer, utilities.textLayer, utilities.highlightLayer, scheduleLayer.layer],
 });
 const boxes = new BoxTool(map, (m) => toast(m, true));
+enableRightDragRotate(map);
 
 let basemapLayer: TileLayer | null = null;
 function setBasemap(id: BasemapId, remember = true) {

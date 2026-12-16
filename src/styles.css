@@ -243,3 +243,6 @@ select { max-width: 175px; }
 .link-btn[disabled] { color: var(--muted); cursor: default; text-decoration: none; opacity: 0.7; }
 /* Schedule: its body is the scroller, so headings stick to its top, above the rows' inputs. */
 .schedule-panel .sched-table th { top: 0; z-index: 2; }
+
+/* Right-drag rotation in progress. */
+.ol-viewport.rotating, .ol-viewport.rotating * { cursor: grabbing !important; }
