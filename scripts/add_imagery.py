@@ -60,7 +60,8 @@ def date_from_name(name):
 
 
 def source_from_name(name):
-    stem = re.split(r'[_ -]GDA|[_ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[_ -]?\d', os.path.splitext(name)[0], flags=re.I)[0]
+    # Up to "_GDA…" or a date such as "_Nov_04_2026" (but not a word like "MARS1").
+    stem = re.split(r'[_ -]GDA|[_ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[_ -]?[0-3]?\d[_ -]+20\d\d', os.path.splitext(name)[0], flags=re.I)[0]
     return stem.replace('_', ' ').strip() or None
 
 
