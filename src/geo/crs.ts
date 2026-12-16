@@ -70,6 +70,12 @@ export function toLonLat(code: string, xy: [number, number]): [number, number] {
   return proj4(code, 'EPSG:4326', xy) as [number, number];
 }
 
+/** Convert [lon, lat] to projected coordinates. */
+export function fromLonLat(code: string, lonLat: [number, number]): [number, number] {
+  registerCrs();
+  return proj4('EPSG:4326', code, lonLat) as [number, number];
+}
+
 /**
  * Rough check that an extent looks like MGA coordinates in Australia.
  * Returns a warning message, or null if it looks fine.
