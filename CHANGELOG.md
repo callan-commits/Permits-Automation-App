@@ -10,6 +10,20 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.20.1 (16 Dec 2026)
+
+- **Permit rule changes** (Callan):
+  - **Jemena and Zinfra:** VESI is now needed within **2 m** of their **underground** power, and still within **6.4 m** of their **overhead** assets. Before, it was 6.4 m of any Jemena or Zinfra asset.
+  - **WVOP** is needed within **6.4 m** of **any overhead** service, whoever owns it, including unknown owners. So overhead Jemena or Zinfra within 6.4 m needs both VESI and WVOP.
+  - **New rules:**
+    - Powercor: underground power within 2 m → VESI;
+    - APA gas transmission within 3 m → ATWP (Authority To Work Permit);
+    - Mobil fuel pipeline within 3 m → TPWA (Third Party Works Authorisation);
+    - AusNet gas transmission within 3 m → PTW (Permit to Work).
+- **Permit rules** dialog: rules can now be limited to underground or overhead assets (**Applies to**) and to service types, and `*` means any owner. The full permit name shows when hovering over a permit on a box card.
+- **Fix:** an owner written "AusNet" (with a capital N) is now recognised as AusNet Services.
+- **If your permit rules were edited in this browser**, the new rules don't show until you press **Reset to built-in rules** in Permit rules.
+
 ## v0.20.0 (16 Dec 2026)
 
 - **BYDA button on each box card** (SmarterWX / Before You Dig Australia):

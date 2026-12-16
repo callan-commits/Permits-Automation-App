@@ -25,7 +25,7 @@ export const OWNERS: OwnerEntry[] = [
   { name: 'Multinet Gas', aliases: ['MULTINET', 'MULTINET GAS', 'MGN'], impliesType: 'Gas' },
   { name: 'APA', aliases: ['APA', 'APA GROUP'], impliesType: 'Gas' },
   { name: 'Australian Gas Networks', aliases: ['AGN', 'AUSTRALIAN GAS NETWORKS', 'ENVESTRA'], impliesType: 'Gas' },
-  { name: 'AusNet Services', aliases: ['AUSNET', 'AUSNET SERVICES', 'SPAUSNET'] },
+  { name: 'AusNet Services', aliases: ['AUSNET', 'AUS NET', 'AUSNET SERVICES', 'SPAUSNET', 'SP AUSNET', 'SP AUS NET'] },
   { name: 'United Energy', aliases: ['UE', 'UNITED ENERGY'], impliesType: 'Elec' },
   { name: 'CitiPower', aliases: ['CITIPOWER', 'CP'], impliesType: 'Elec' },
   { name: 'Powercor', aliases: ['POWERCOR', 'PCOR'], impliesType: 'Elec' },

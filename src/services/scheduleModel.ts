@@ -1,6 +1,6 @@
 /** Schedule rows for a work area: geometry (ScheduleEngine) + service info (register) + user edits. */
 import { type BankCandidate, findBanks } from '../analysis/banks';
-import { type PermitRule, ownerMatchesRule, withinTrigger } from '../permits/rules';
+import { type PermitRule, type RuleSubject, ruleApplies, withinTrigger } from '../permits/rules';
 import type { SurfaceModel, SurfaceResult } from '../analysis/surface';
 import type { RlSource, ScheduleEngine, ScheduleEntry } from '../analysis/schedule';
 import { SCHEDULE_RADIUS, formatRl } from '../analysis/schedule';
@@ -355,7 +355,7 @@ export function scheduleRows(
       joinedPieces: entry.run.pieces?.length ?? 1,
       splitFrom: entry.run.parentKey ?? null,
       unbankedFrom: edit.unbanked ?? null,
-      offset: offsetOf(entry, info.owner, edit, rules),
+      offset: offsetOf(entry, info, edit, rules),
     };
   });
   // Services deleted from this box's schedule are left out after banks are found, so deleting a row
@@ -425,11 +425,11 @@ function groupBanks(rows: ScheduleRow[], edits: ScheduleEdits, ring: XY[], radiu
  * when the service triggers a permit (its owner has a rule and it is within the rule's distance) or
  * is within OFFSET_DEFAULT_WITHIN; the user's tick in the schedule overrides that.
  */
-function offsetOf(entry: ScheduleRow['entry'], owner: string | null, edit: RowEdit, rules: PermitRule[]): RowOffset | null {
+function offsetOf(entry: ScheduleRow['entry'], service: RuleSubject, edit: RowEdit, rules: PermitRule[]): RowOffset | null {
   if (entry.relation !== 'near' || !entry.points[0]) return null;
   const p = entry.points[0];
   const d = entry.distance;
-  const trigger = rules.find((r) => r.permit.trim() && Number.isFinite(r.distance) && ownerMatchesRule(owner, r) && withinTrigger(d, r.distance));
+  const trigger = rules.find((r) => r.owner.trim() && r.permit.trim() && Number.isFinite(r.distance) && ruleApplies(service, r) && withinTrigger(d, r.distance));
   const reason = trigger ? `triggers ${trigger.permit.trim()}` : d <= OFFSET_DEFAULT_WITHIN + 1e-6 ? `within ${OFFSET_DEFAULT_WITHIN} m` : null;
   const shown = edit.offset === 'show' ? true : edit.offset === 'hide' ? false : reason !== null;
   return { from: p.onBox, to: p.at, distance: d, shown, reason };

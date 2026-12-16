@@ -1,20 +1,23 @@
 /**
- * Which permits a work area needs: a rule applies when any asset of its owner is within the
- * rule's distance of the area (horizontal, inclusive; crossing or inside = 0 m).
+ * Which permits a work area needs: a rule applies when an asset it covers (its owner, and where set,
+ * underground/overhead and service type) is within the rule's distance of the area (horizontal,
+ * inclusive; crossing or inside = 0 m).
  *
  * Every service is checked, including overhead ones and rows left off the plan. Services whose
- * owner is unknown are reported separately, because one of them could trigger a permit.
+ * owner is unknown are reported separately, because one of them could trigger a permit; rules for
+ * any owner (e.g. any overhead service) apply to them too.
  */
 import type { ScheduleEngine } from '../analysis/schedule';
 import type { XY } from '../cad/types';
 import type { ServiceRegister } from '../services/register';
 import type { ScheduleEdits } from '../services/scheduleModel';
-import { type PermitRule, ownerMatchesRule, withinTrigger } from './rules';
+import { type PermitRule, ruleApplies, withinTrigger } from './rules';
 
 export interface PermitTrigger {
   runKey: string;
   layer: string;
-  owner: string;
+  /** The service's owner (null when unknown, for a rule covering any owner). */
+  owner: string | null;
   type: string | null;
   distance: number;
   rule: PermitRule;
@@ -46,12 +49,11 @@ export function checkPermits(engine: ScheduleEngine, register: ServiceRegister, 
   for (const entry of entries) {
     const edit = edits.get(entry.run.key);
     const info = register.resolve(entry.run.primary, { type: edit.type, owner: edit.owner });
-    if (!info.owner) {
-      if (entry.distance <= maxDist + 1e-9) unknownOwners.push({ runKey: entry.run.key, layer: entry.run.layer, distance: entry.distance, type: info.type });
-      continue;
+    if (!info.owner && entry.distance <= maxDist + 1e-9) {
+      unknownOwners.push({ runKey: entry.run.key, layer: entry.run.layer, distance: entry.distance, type: info.type });
     }
     for (const slot of byRule) {
-      if (!ownerMatchesRule(info.owner, slot.rule)) continue;
+      if (!ruleApplies(info, slot.rule)) continue;
       if (!slot.nearest || entry.distance < slot.nearest.distance) {
         slot.nearest = {
           runKey: entry.run.key,
