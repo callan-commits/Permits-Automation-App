@@ -81,6 +81,21 @@ Working:
   - **Map:** the levels aren't drawn; they're only used for surfaces and depths.
   - Logic in `src/analysis/surface.ts`; test data from `scripts/make_feature_survey_dxf.py`.
 - **Permits** (**Permit rules** in the toolbar): the permit cheat sheet is built into the app (`src/permits/builtInRules.ts`); there is no spreadsheet import. Rules can be edited in the app, kept in that browser only, with **Reset to built-in rules**. To change a rule for everyone, edit `builtInRules.ts`.
+  - A rule can apply to **any owner** (`*`, including unknown owners), to **underground** or **overhead** assets only, and to certain **service types** only (e.g. `Elec`; a service of unknown type still counts).
+  - Built-in rules (16 Dec 2026):
+
+    | Owner | Applies to | Within | Permit |
+    |---|---|---|---|
+    | MTM / Metro Trains Melbourne | all | 2 m | NAE |
+    | VicTrack | all | 5 m | PTW |
+    | Jemena, Zinfra, Powercor | underground power | 2 m | VESI |
+    | Jemena, Zinfra | overhead | 6.4 m | VESI |
+    | Any owner | overhead | 6.4 m | WVOP |
+    | Melbourne Water | all | 5 m | PTW |
+    | APA (gas transmission) | gas | 3 m | ATWP (Authority To Work Permit) |
+    | Mobil (fuel pipeline) | all | 3 m | TPWA (Third Party Works Authorisation) |
+    | AusNet (gas transmission) | gas | 3 m | PTW (Permit to Work) |
+
   - A permit is required when a box is within the trigger distance (horizontally, inclusive) of any asset of that owner. Crossing or inside counts as 0 m.
   - Every service counts, including overhead ones.
   - Alternative owner names are separated by "/" (e.g. `MTM/Metro Trains Melbourne`), and known abbreviations match.

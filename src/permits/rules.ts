@@ -6,13 +6,27 @@
 import { normaliseOwner } from '../services/register';
 import { BUILT_IN_RULES } from './builtInRules';
 
+/** Which assets a rule applies to: all, or only underground or only overhead ones. */
+export type Placement = 'any' | 'underground' | 'overhead';
+
 export interface PermitRule {
   id: string;
-  /** Owner as written; "A/B" lists alternative names for the same owner. */
+  /** Owner as written; "A/B" lists alternative names for the same owner; "*" (or "Any") = any owner, even unknown. */
   owner: string;
   /** Trigger distance, m: a permit is needed when the work area is within this distance (inclusive). */
   distance: number;
   permit: string;
+  /** Only underground or only overhead assets (default: both). */
+  placement?: Placement;
+  /** Only these service types, e.g. ["Elec"] (default: all). A service of unknown type still counts. */
+  types?: string[];
+}
+
+/** What a rule needs to know about a service. */
+export interface RuleSubject {
+  owner: string | null;
+  type: string | null;
+  overhead: boolean;
 }
 
 /** Hand edits only. (v1 held rules imported from the cheat sheet; it is no longer read.) */
@@ -40,10 +54,37 @@ export function withinTrigger(distance: number, ruleDistance: number): boolean {
   return Math.round(distance * 100) / 100 <= ruleDistance + 1e-9;
 }
 
-export function ownerMatchesRule(serviceOwner: string | null, rule: PermitRule): boolean {
+/** True for a rule that applies to any owner ("*", "Any" or "Any owner"). */
+export function isAnyOwner(owner: string): boolean {
+  return /^\s*(\*|any|any owner)\s*$/i.test(owner);
+}
+
+export function ownerMatchesRule(serviceOwner: string | null, rule: Pick<PermitRule, 'owner'>): boolean {
+  if (isAnyOwner(rule.owner)) return true;
   if (!serviceOwner) return false;
   const keys = ruleOwnerKeys(rule.owner);
   return keys.includes(serviceOwner.trim().toLowerCase()) || keys.includes(normaliseOwner(serviceOwner).toLowerCase());
+}
+
+/** Whether a rule applies to a service: its owner, whether it's overhead, and its type. */
+export function ruleApplies(subject: RuleSubject, rule: Pick<PermitRule, 'owner' | 'placement' | 'types'>): boolean {
+  if (!ownerMatchesRule(subject.owner, rule)) return false;
+  if (rule.placement === 'overhead' && !subject.overhead) return false;
+  if (rule.placement === 'underground' && subject.overhead) return false;
+  const types = (rule.types ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (types.length && subject.type && !types.includes(subject.type.trim().toLowerCase())) return false;
+  return true;
+}
+
+/** "underground Elec", "overhead", "" … for showing what a rule covers. */
+export function ruleScope(rule: Pick<PermitRule, 'placement' | 'types'>): string {
+  return [rule.placement && rule.placement !== 'any' ? rule.placement : '', (rule.types ?? []).join('/')].filter(Boolean).join(' ');
+}
+
+/** "Jemena (underground Elec)", "Any owner (overhead)", "VicTrack". */
+export function ruleLabel(rule: Pick<PermitRule, 'owner' | 'placement' | 'types'>): string {
+  const scope = ruleScope(rule);
+  return `${isAnyOwner(rule.owner) ? 'Any owner' : rule.owner}${scope ? ` (${scope})` : ''}`;
 }
 
 export class PermitRules {
@@ -56,7 +97,16 @@ export class PermitRules {
       const raw = this.storage?.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : null;
       if (Array.isArray(parsed)) {
-        this.rules = parsed.filter((r) => r && typeof r.owner === 'string' && typeof r.distance === 'number');
+        this.rules = parsed
+          .filter((r) => r && typeof r.owner === 'string' && typeof r.distance === 'number')
+          .map((r) => ({
+            id: String(r.id ?? newId()),
+            owner: r.owner,
+            distance: r.distance,
+            permit: String(r.permit ?? ''),
+            ...(r.placement === 'underground' || r.placement === 'overhead' ? { placement: r.placement } : {}),
+            ...(Array.isArray(r.types) && r.types.length ? { types: r.types.map(String) } : {}),
+          }));
         this.edited = true;
       }
     } catch {
@@ -86,7 +136,7 @@ export class PermitRules {
   }
 
   all(): PermitRule[] {
-    return this.rules.map((r) => ({ ...r }));
+    return this.rules.map((r) => ({ ...r, ...(r.types ? { types: [...r.types] } : {}) }));
   }
 
   get maxDistance(): number {
@@ -120,7 +170,7 @@ export class PermitRules {
 }
 
 function builtIn(): PermitRule[] {
-  return BUILT_IN_RULES.map((r) => ({ ...r, id: newId() }));
+  return BUILT_IN_RULES.map((r) => ({ ...r, ...(r.types ? { types: [...r.types] } : {}), id: newId() }));
 }
 
 function safeLocalStorage(): Storage | null {

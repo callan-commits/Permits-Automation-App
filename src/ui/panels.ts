@@ -1,4 +1,6 @@
 /** Sidebar panels (plain DOM). */
+import { ruleScope } from '../permits/rules';
+import { PERMIT_NAMES } from '../permits/builtInRules';
 import { boxDimensions } from '../analysis/geometry';
 import { SCHEDULE_RADIUS } from '../analysis/schedule';
 import { type ScheduleRow, describeService, rlText } from '../services/scheduleModel';
@@ -196,13 +198,19 @@ function permitSummary(check: PermitCheck | null, ruleCount: number): string {
     return `<div class="permit-box none">No permit rules: open <b>Permit rules</b> in the toolbar to restore them.</div>`;
   }
   if (!check) return '';
-  const chips = check.required.map((p) => `<span class="permit-chip" title="${esc(permitReason(p.triggers))}">${esc(p.permit)}</span>`).join('');
+  const chips = check.required
+    .map((p) => `<span class="permit-chip" title="${esc(`${PERMIT_NAMES[p.permit] ? `${PERMIT_NAMES[p.permit]}: ` : ''}${permitReason(p.triggers)}`)}">${esc(p.permit)}</span>`)
+    .join('');
   return `<div class="permit-box"><b>Permits:</b> ${chips || '<span class="muted">none required</span>'}</div>`;
 }
 
 export function permitReason(triggers: PermitCheck['required'][number]['triggers']): string {
   return triggers
-    .map((t) => `${t.owner}${t.type ? ` ${t.type}` : ''} ${t.distance === 0 ? 'in/crossing the box' : `${fmt(t.distance)} m away`} (within ${t.rule.distance} m)`)
+    .map((t) => {
+      const scope = ruleScope(t.rule);
+      const what = `${t.owner ?? 'Unknown owner'}${t.type ? ` ${t.type}` : ''}${t.overhead ? ' (overhead)' : ''}`;
+      return `${what} ${t.distance === 0 ? 'in/crossing the box' : `${fmt(t.distance)} m away`} (within ${t.rule.distance} m${scope ? ` of ${scope}` : ''})`;
+    })
     .join('; ');
 }
 

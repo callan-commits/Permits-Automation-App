@@ -5,6 +5,7 @@
  * bottom-right corner (position and size are remembered). "Pop out" moves it into its own browser
  * window, e.g. on a second screen; the map and the window stay in step.
  */
+import { ruleLabel } from '../permits/rules';
 import { SCHEDULE_RADIUS } from '../analysis/schedule';
 import { OWNERS, SERVICE_TYPES } from '../services/dictionary';
 import { NEIGHBOUR_GAP } from '../analysis/banks';
@@ -394,7 +395,7 @@ export class ScheduleDialog {
       : '<div class="muted">No permits required by the current rules.</div>';
     const table = `<details><summary class="muted">All rules checked</summary><table class="svc-table"><thead><tr><th>Owner</th><th class="num">Trigger</th><th>Permit</th><th>Nearest asset</th><th>Required</th></tr></thead><tbody>${check.byRule
       .map(
-        (b) => `<tr><td>${esc(b.rule.owner)}</td><td class="num">${b.rule.distance} m</td><td>${esc(b.rule.permit)}</td>
+        (b) => `<tr><td>${esc(ruleLabel(b.rule))}</td><td class="num">${b.rule.distance} m</td><td>${esc(b.rule.permit)}</td>
           <td>${b.nearest ? `${esc(b.nearest.layer)}${ids(b.nearest.runKey)} at ${b.nearest.distance === 0 ? '0 m' : `${b.nearest.distance.toFixed(2)} m`}` : '<span class="muted">none nearby</span>'}</td>
           <td>${b.required ? '<b>Yes</b>' : 'No'}</td></tr>`,
       )
