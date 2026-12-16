@@ -1,6 +1,19 @@
 {
   "captures": [
     {
+      "id": "2026-11-25",
+      "date": "2026-11-25",
+      "source": "SPA AWP 10 MARS1",
+      "url": "2026-11-25/",
+      "width": 65190,
+      "height": 65499,
+      "pixel": 0.0691497347,
+      "left": 309328.982644,
+      "top": 5815244.70857,
+      "tileSize": 512,
+      "maxZoom": 7
+    },
+    {
       "id": "2026-11-04",
       "date": "2026-11-04",
       "source": "SPA AWP 10 MARS1",
