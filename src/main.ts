@@ -1,3 +1,4 @@
+import { BydaDialog } from './ui/bydaDialog';
 import { enableRightDragRotate } from './map/rightDragRotate';
 import 'ol/ol.css';
 import './styles.css';
@@ -467,6 +468,7 @@ function datumLabel(code: string): string {
   const zone = code.slice(-2);
   return `${code.startsWith('EPSG:78') ? 'GDA2020' : 'GDA94'} / MGA zone ${zone}`;
 }
+const bydaDialog = new BydaDialog((id) => boxes.boxes().find((b) => b.id === id) ?? null, crsCode, toast);
 const printDialog = new PrintDialog(
   (id) => {
     const box = boxes.boxes().find((b) => b.id === id);
@@ -561,6 +563,7 @@ function renderBoxes() {
     (id) => openSchedule(id),
     () => rulesDialog.open(),
     (id) => printDialog.open(id),
+    (id) => bydaDialog.open(id),
     toast,
   );
   const list = boxes.boxes();

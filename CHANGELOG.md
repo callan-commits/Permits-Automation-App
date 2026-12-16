@@ -10,6 +10,14 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.21.0 (16 Dec 2026)
+
+- **BYDA button on each box card** (SmarterWX / Before You Dig Australia):
+  - **Signing in:** asks for your SmarterWX **API key** (Client ID + Client Secret) when needed. It's kept in memory for the session only, never saved, with **Sign out** to forget it. A help section explains how to get BYDA API approval and generate a key.
+  - **Checking:** says whether a valid enquiry covers the whole box and when it expires. Expiry is taken as lodgement + 28 days, or the auto-renew date if later. Expired enquiries, and ones covering only part of the box, are listed separately.
+  - **Lodging:** if none covers the box, **Lodge a new enquiry…** opens a form and lodges the enquiry with the box as the job site. Missing details are flagged before anything is sent. SmarterWX checks the details with a dry run first, then the enquiry is lodged, and the new enquiry number and expiry are shown.
+  - **Not yet tested against the real SmarterWX** (it needs a BYDA-approved API key); tested against a stand-in.
+
 ## v0.20.0 (16 Dec 2026)
 
 - **Rotate the map by right-click and drag:** hold the right mouse button anywhere on the map and drag around the centre; the map turns with the pointer.
