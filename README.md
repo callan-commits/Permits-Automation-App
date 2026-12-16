@@ -20,7 +20,7 @@ Working:
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
 - **Several surveys at once**: open DWG, DXF or 12d files one after another, or pick several together (or drop them on the map); they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys open, each with ✕ to stop showing it. Opening a file with the same name again replaces it. Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Saved owners and types are kept per survey, so they apply whatever a survey is shown with.
 - **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Drawing coordinates are never altered. The **Imagery** menu offers:
-  - **Site imagery (4 Nov 2026)**, the default: the project's 7 cm aerial capture (SPA AWP 10 MARS1), served with the app. It covers about 4.7 × 4.8 km around the site; outside the flight area the map is dark.
+  - **Site imagery – latest (4 Nov 2026)**, the default: the newest of the project's aerial captures, served with the app (now the 7 cm SPA AWP 10 MARS1 capture, about 4.7 × 4.8 km around the site; outside the flight area the map is dark). It moves to a new capture as soon as one is added. When there are several captures, each is also listed by date, so older imagery can be shown.
   - **Esri World Imagery**, reprojected to fit.
   - **None** (dark background).
 - **Side panel**, top to bottom:
@@ -162,7 +162,7 @@ src/
     loader.ts      Main-thread wrapper around the worker
   geo/crs.ts       MGA2020 / MGA94 definitions, GDA94->GDA2020 transform, sanity checks
   map/
-    basemaps.ts    Imagery sources: the site imagery tile pyramid, Esri World Imagery
+    basemaps.ts    Imagery sources: site captures from public/imagery/imagery.json, Esri World Imagery
     utilityLayer.ts  Styling, layer visibility, CAD-scaled text labels
     boxTool.ts     Draw / select / move / delete boxes
   analysis/geometry.ts  Box dimensions, polygon-to-line distances, nearby utilities
@@ -187,7 +187,34 @@ Benchmark: on a synthetic survey with 104,000 objects (`python3 scripts/make_str
 - **DWG support**: LibreDWG reads most DWG versions, but some drawings may fail or lose objects. If a file won't open, save it as DXF from Civil 3D/AutoCAD. Not yet drawn: 3D solids, MLINE, tolerances, raster images and xrefs.
 - **Local site grids**: if the coordinates don't look like MGA, the app warns. A site-grid transformation would need adding.
 - **Licensing**: LibreDWG is GPL-3.0. That is fine for internal use, but distributing the app to others would require it to be released under the GPL (or the DWG reader swapped for a commercial one).
-- **Imagery**: Esri World Imagery is used under Esri's terms. The site imagery is in `public/imagery/site/` as 512 px JPEG tiles (2,746 tiles, 113 MB), cut from the delivered JPEG and world file with `scripts/tile_site_imagery.py`. To replace it with a newer capture, run the script on the new zip and update `SITE_IMAGERY` in `src/map/basemaps.ts`. The repo and site are public, so the imagery can be viewed and downloaded by anyone with the link.
+- **Imagery**: Esri World Imagery is used under Esri's terms. Site imagery captures are in `public/imagery/<date>/` as 512 px JPEG tiles (the 4 Nov 2026 capture: 2,746 tiles, 113 MB), listed in `public/imagery/imagery.json`. The repo and site are public, so the imagery can be viewed and downloaded by anyone with the link.
+
+## Updating the background imagery
+
+No app code changes are needed. You need Python 3 and a local copy of the repo (GitHub's web upload can't handle thousands of tile files).
+
+1. `pip install "pyvips[binary]"` (once).
+2. `python3 scripts/add_imagery.py path/to/SPA_AWP_..._Mar_02_2027.zip`. It takes the zip as delivered (or the image with its world file beside it: `.jpg`+`.jgw`, `.tif`+`.tfw`, `.png`+`.pgw`, or `.wld`). It reads the date from the file name (or give `--date 2027-03-02`) and the supplier name (or `--source "..."`). Then it:
+   - checks the imagery is north-up and in MGA zone 55 (it reads the `.prj` if there is one);
+   - cuts it into tiles in `public/imagery/2027-03-02/`;
+   - adds it to `public/imagery/imagery.json`.
+3. Commit and push to `main` (directly or with a pull request): `git add public/imagery && git commit -m "Imagery: add 2027-03-02" && git push`. GitHub Pages republishes in a couple of minutes.
+4. Everyone gets **Site imagery – latest** on the new capture at their next load; older captures stay in the menu by date.
+
+Options:
+- `--pin` keeps a particular capture as the default instead of the newest.
+- `--replace` re-tiles a capture with the same date.
+- `--remove 2026-11-04` deletes a capture's folder and its entry.
+- `--url https://…/2027-03-02/` records tiles hosted somewhere else (see below).
+
+Things to know:
+- **Size:** each capture adds roughly 100–150 MB for a similar flight. GitHub Pages sites are limited to 1 GB, so keep up to about 5–6 captures published, removing old ones with `--remove`.
+- **History:** every committed capture stays in the repo's git history for good, even after `--remove`. GitHub recommends repos under about 1 GB, so the history fills after roughly 8 captures.
+- **Hosting elsewhere:** to avoid both limits, publish the tile folders from a separate repo (its own GitHub Pages site) or a storage bucket. Pass `--url` so the manifest points there; that host must allow cross-site requests (CORS), which GitHub Pages does, or printouts can't include the imagery.
+- **Public:** anything committed here is public. Check that each new capture is cleared for publishing.
+- **Coordinate system:** the app only uses GDA2020 / MGA zone 55. The script refuses imagery that's rotated, far outside zone 55 around Victoria, or whose `.prj` names another grid. Without a `.prj` it can't check the grid, so confirm it with the supplier.
+- **Same date:** two captures on the same day need `--replace`.
+
 
 ## Roadmap
 

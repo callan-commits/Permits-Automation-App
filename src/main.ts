@@ -11,7 +11,7 @@ import { freshStartOnce } from './services/freshStart';
 import { type LoadedSurvey, mergeSurveys, surveyStorageId } from './cad/merge';
 import type { CadDrawing, CadFeature } from './cad/types';
 import { checkExtentLooksLikeMga, projection, registerCrs } from './geo/crs';
-import { BASEMAPS, type BasemapId, DEFAULT_BASEMAP, createBasemapLayer } from './map/basemaps';
+import { type BasemapId, DEFAULT_BASEMAP, basemapOptions, createBasemapLayer, imageryProblem, loadImagery, resolveBasemap } from './map/basemaps';
 import { BoxTool, type DrawMode } from './map/boxTool';
 import { UtilityLayers } from './map/utilityLayer';
 import { boxDimensions } from './analysis/geometry';
@@ -28,7 +28,7 @@ import { RulesDialog } from './ui/rulesDialog';
 import { PrintDialog } from './ui/printDialog';
 import type { PlanKind } from './print/printout';
 import { ServicesDialog } from './ui/servicesDialog';
-import { renderBoxList, renderDrawingInfo, renderFeatureInfo, renderLayerList } from './ui/panels';
+import { esc, renderBoxList, renderDrawingInfo, renderFeatureInfo, renderLayerList } from './ui/panels';
 import proj4 from 'proj4';
 import { APP_BUILT, APP_COMMIT, APP_VERSION } from './version';
 
@@ -57,8 +57,8 @@ const store = {
 
 /** The app works in one grid only: MGA2020 Zone 55 (GDA2020). */
 const crsCode = 'EPSG:7855';
-// Stored under a new key from v0.14.0, so everyone starts on the site imagery.
-let basemapId = (BASEMAPS.some((b) => b.id === store.get('imagery')) ? store.get('imagery') : DEFAULT_BASEMAP) as BasemapId;
+// Stored under a new key from v0.14.0, so everyone starts on the site imagery. Set once the imagery list loads.
+let basemapId: BasemapId = DEFAULT_BASEMAP;
 let drawing: CadDrawing | null = null;
 
 // ---- map ----
@@ -99,7 +99,7 @@ const boxes = new BoxTool(map, (m) => toast(m, true));
 enableRightDragRotate(map);
 
 let basemapLayer: TileLayer | null = null;
-function setBasemap(id: BasemapId) {
+function setBasemap(id: BasemapId, remember = true) {
   if (basemapLayer) map.removeLayer(basemapLayer);
   basemapLayer = createBasemapLayer(id);
   if (basemapLayer) {
@@ -107,9 +107,8 @@ function setBasemap(id: BasemapId) {
     map.getLayers().insertAt(0, basemapLayer);
   }
   basemapId = id;
-  store.set('imagery', id);
+  if (remember) store.set('imagery', id);
 }
-setBasemap(basemapId);
 
 $('status-crs').textContent = 'MGA2020 Zone 55';
 {
@@ -119,9 +118,23 @@ $('status-crs').textContent = 'MGA2020 Zone 55';
 }
 
 const basemapSelect = $<HTMLSelectElement>('basemap-select');
-basemapSelect.innerHTML = BASEMAPS.map((b) => `<option value="${b.id}">${b.label}</option>`).join('');
-basemapSelect.value = basemapId;
+basemapSelect.disabled = true;
+basemapSelect.innerHTML = '<option>Loading imagery…</option>';
 basemapSelect.addEventListener('change', () => setBasemap(basemapSelect.value as BasemapId));
+// The site imagery captures come from public/imagery/imagery.json, so new ones need no code change.
+void loadImagery().then(() => {
+  basemapSelect.innerHTML = basemapOptions()
+    .map((b) => `<option value="${esc(b.id)}">${esc(b.label)}</option>`)
+    .join('');
+  basemapSelect.disabled = false;
+  // A remembered choice that's no longer offered falls back without overwriting it.
+  const stored = store.get('imagery');
+  const id = resolveBasemap(stored);
+  setBasemap(id, id === stored);
+  basemapSelect.value = id;
+  const problem = imageryProblem();
+  if (problem) toast(`${problem} Showing Esri imagery instead.`, true);
+});
 
 const drawButtons: Record<Exclude<DrawMode, 'none'>, HTMLButtonElement> = {
   rect: $<HTMLButtonElement>('draw-rect'),
