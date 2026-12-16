@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import manifestFile from '../public/imagery/imagery.json';
 import { basemapOptions, captureExtent, captureFor, parseManifest, resolveBasemap, setManifestForTests } from '../src/map/basemaps';
@@ -7,12 +9,30 @@ const cap = (id: string, o: Record<string, unknown> = {}) => ({
 });
 
 describe('imagery manifest', () => {
-  it('the shipped manifest lists the Nov 2026 capture at its world-file position', () => {
+  // These check the shipped manifest without fixing its contents, so adding or removing a capture
+  // with scripts/add_imagery.py never fails the build (and blocks the deploy).
+  it('every capture in the shipped manifest is valid and has its tiles and tile list', () => {
     const m = parseManifest(manifestFile, 'https://x.test/app/imagery/imagery.json');
     expect(m.problems).toEqual([]);
-    expect(m.captures.map((c) => c.id)).toEqual(['2026-11-04']);
-    const c = m.captures[0];
-    expect(c.base).toBe('https://x.test/app/imagery/2026-11-04/');
+    expect(m.captures.length).toBeGreaterThan(0);
+    for (const c of m.captures) {
+      if (/^https?:/.test(c.url)) continue; // hosted elsewhere
+      expect(c.base).toBe(`https://x.test/app/imagery/${c.url}`);
+      const dir = join(__dirname, '..', 'public', 'imagery', c.url);
+      expect(existsSync(join(dir, 'tiles.json')), `${c.id}: tiles.json`).toBe(true);
+      const index = JSON.parse(readFileSync(join(dir, 'tiles.json'), 'utf8')) as Record<string, [number, number][]>;
+      expect(Math.max(...Object.keys(index).map(Number)), `${c.id}: levels`).toBe(c.maxZoom);
+      const [z, [[y, x]]] = Object.entries(index).at(-1)!;
+      expect(existsSync(join(dir, z, String(y), `${x}.jpg`)), `${c.id}: a listed tile`).toBe(true);
+      // Somewhere sensible in MGA zone 55 (Victoria).
+      const [minE, minN, maxE, maxN] = captureExtent(c);
+      expect(minE > 100_000 && maxE < 900_000 && minN > 5_500_000 && maxN < 6_400_000, `${c.id}: extent`).toBe(true);
+    }
+  });
+
+  it('the 4 Nov 2026 capture (if still shipped) sits at its world-file position', () => {
+    const c = parseManifest(manifestFile, 'https://x.test/app/imagery/imagery.json').captures.find((x) => x.id === '2026-11-04');
+    if (!c) return;
     // World file: top-left pixel centre 309173.918188786, 5815482.3991085468; half a pixel up and left.
     expect(c.left).toBeCloseTo(309173.918188786 - 0.0728328568 / 2, 5);
     expect(c.top).toBeCloseTo(5815482.3991085468 + 0.072832325 / 2, 5);
