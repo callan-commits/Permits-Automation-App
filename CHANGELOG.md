@@ -10,7 +10,7 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
-## v0.20.0 (16 Dec 2026)
+## v0.21.0 (16 Dec 2026)
 
 - **BYDA button on each box card** (SmarterWX / Before You Dig Australia):
   - **Signing in:** asks for your SmarterWX **API key** (Client ID + Client Secret) when needed. It's kept in memory for the session only, never saved, with **Sign out** to forget it. A help section explains how to get BYDA API approval and generate a key.
@@ -18,13 +18,30 @@ The version shows at the bottom right of the app (hover over it for the build nu
   - **Lodging:** if none covers the box, **Lodge a new enquiry…** opens a form and lodges the enquiry with the box as the job site. Missing details are flagged before anything is sent. SmarterWX checks the details with a dry run first, then the enquiry is lodged, and the new enquiry number and expiry are shown.
   - **Not yet tested against the real SmarterWX** (it needs a BYDA-approved API key); tested against a stand-in.
 
-## v0.19.0 (16 Dec 2026)
+## v0.20.0 (16 Dec 2026)
 
 - **Rotate the map by right-click and drag:** hold the right mouse button anywhere on the map and drag around the centre; the map turns with the pointer.
   - The rotation box (top right) still sets an exact angle, and shows the dragged angle, rounded to 0.1°.
   - A plain right-click does nothing, and the browser's right-click menu no longer appears over the map.
   - Right-dragging never pans, draws, moves a box or adds a corner.
   - The ±15° buttons, **North up**, **Align to box**, Alt+Shift+drag and two-finger twist still work.
+
+## v0.19.0 (16 Dec 2026)
+
+- **New aerial imagery can be added without changing the app.**
+  - **The list:** site imagery captures are now listed in `public/imagery/imagery.json`, which the app reads on each load.
+  - **Adding a capture:** `scripts/add_imagery.py` (was `tile_site_imagery.py`) takes the delivered zip, checks it's north-up and in MGA zone 55, cuts the tiles into a folder named by date (e.g. `public/imagery/2027-03-02/`) and adds the capture to the list. Commit and push, and it's live. Steps and limits are under **Updating the background imagery** in the README.
+  - **Removing a capture:** `--remove` deletes it.
+  - **Other hosting:** `--url` points the list at tiles hosted somewhere else, so the imagery needn't live in this repo.
+- **Imagery menu:**
+  - **Site imagery – latest (date)** is the default and moves to the newest capture by itself.
+  - With more than one capture, each is also listed by date.
+  - The map's attribution names the capture and its date.
+  - A choice that's no longer offered falls back to the latest capture. If the list can't be loaded, the app says so and shows Esri imagery.
+- **Moved:** the 4 Nov 2026 tiles moved from `public/imagery/site/` to `public/imagery/2026-11-04/`. The files are only renamed, so this adds nothing to the repo's size.
+- **Fixes:**
+  - Switching to a capture before its tile list had loaded could leave the map (or a printout) without imagery.
+  - Printouts now wait for the imagery's tile list.
 
 ## v0.18.0 (10 Dec 2026)
 
