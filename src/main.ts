@@ -1,3 +1,5 @@
+import { SaveLog, saveOwnersTypes } from './services/saveLog';
+import { SaveLogDialog } from './ui/saveLogDialog';
 import { BydaDialog } from './ui/bydaDialog';
 import { enableRightDragRotate } from './map/rightDragRotate';
 import 'ol/ol.css';
@@ -78,11 +80,14 @@ function makeView(code: string, center?: number[], resolution?: number, rotation
 const utilities = new UtilityLayers();
 // Once, on the first run of v0.18.0: wipe service data saved by earlier versions (see freshStart.ts).
 freshStartOnce();
-const register = new ServiceRegister();
+// Saves made before the save log (v0.18.0–v0.21.1) become its first entries.
+const saveLog = new SaveLog();
+saveLog.migrate();
+const register = new ServiceRegister(undefined, saveLog);
 utilities.setOverheadTest((layer) => register.isOverhead(layer));
 let inspected: CadFeature | null = null;
 let engine: ScheduleEngine | null = null;
-const edits = new ScheduleEdits();
+const edits = new ScheduleEdits(saveLog);
 const rules = new PermitRules();
 const scheduleLayer = new ScheduleLayer();
 const map = new Map({
@@ -494,6 +499,17 @@ const printDialog = new PrintDialog(
     }),
 );
 $('open-rules').addEventListener('click', () => rulesDialog.open());
+// Saved data: the log of owner/type saves (view, delete), from the status bar or a schedule's foot.
+const saveLogDialog = new SaveLogDialog(
+  saveLog,
+  () => edits.surveyIds(),
+  () => {
+    edits.reapplySaved();
+    register.reapplySaved();
+  },
+  toast,
+);
+$('open-saves').addEventListener('click', () => saveLogDialog.open());
 const scheduleDialog = new ScheduleDialog(
   edits,
   (boxId) => {
@@ -514,12 +530,9 @@ const scheduleDialog = new ScheduleDialog(
   deletedRows,
   {
     pending: () => ({ entries: edits.ownersTypesCount(), layers: register.ownersTypesCount() }),
-    save: () => ({ entries: edits.saveOwnersTypes(), layers: register.saveOwnersTypes() }),
+    save: () => saveOwnersTypes(saveLog, edits, register),
     saved: () => edits.savedInfo(),
-    clear: () => {
-      edits.clearSaved();
-      register.clearSaved();
-    },
+    openLog: () => saveLogDialog.open(),
   },
 );
 /** Open a box's schedule, then shift the map so the box isn't hidden behind the schedule panel. */
