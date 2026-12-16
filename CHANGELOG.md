@@ -10,6 +10,20 @@ The version shows at the bottom right of the app (hover over it for the build nu
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
 
+## v0.22.0 (17 Dec 2026)
+
+- **Saved data:** a log of your saves, where saves can be viewed and deleted.
+  - **Opening it:** a small **Saved data** link in the status bar, or **Saved data…** at the foot of a schedule. This replaces **Clear saved**.
+  - **What it lists:** every **Save owners & types…** adds an entry with its date and time.
+    - The list shows which surveys each save covers, how many owners/types and layer settings it holds, and whether it's in use (the newest save of a survey is what's filled in) or replaced by a later one.
+    - **Details** lists the owners and types in a save.
+  - **Deleting:** **Delete** removes a save, after asking, and the previous save of that survey applies again. **Delete all saves…** clears everything.
+    - Owners and types on screen are updated straight away; RLs and other session edits stay.
+    - Survey files are never changed.
+  - **Storage:** everything stays in this browser only, so other people and other browsers have their own saves.
+    - Saves no longer in use are kept as history, up to 30, and the oldest go first if the browser's storage runs out.
+    - Saves made with v0.18.0–v0.21.1 become the first entries in the log.
+
 ## v0.21.1 (16 Dec 2026)
 
 - **Permit rule changes** (Callan):

@@ -1,4 +1,5 @@
 /** Schedule rows for a work area: geometry (ScheduleEngine) + service info (register) + user edits. */
+import { type OwnerType, SaveLog, type SurveySave } from './saveLog';
 import { type BankCandidate, findBanks } from '../analysis/banks';
 import { type PermitRule, type RuleSubject, ruleApplies, withinTrigger } from '../permits/rules';
 import type { SurfaceModel, SurfaceResult } from '../analysis/surface';
@@ -156,10 +157,12 @@ export interface ScheduleRow {
   offset: RowOffset | null;
 }
 
-/** Edits to schedule rows, remembered per drawing in the browser. */
+/** Edits to schedule rows: for the session, except owners and types the user saves (see saveLog.ts). */
 export class ScheduleEdits {
   private edits: Record<string, RowEdit> = {};
   private listeners: (() => void)[] = [];
+
+  constructor(private readonly log: SaveLog = new SaveLog()) {}
 
   /** Surveys whose edits are shown, with the prefix their objects' keys carry (see cad/merge.ts). */
   private surveys: { id: string; prefix: string }[] = [];
@@ -171,38 +174,46 @@ export class ScheduleEdits {
 
   /**
    * Switch to the edits for several surveys shown together. Edits last for the session only, except
-   * owners and types the user has chosen to save (saveOwnersTypes), which are filled in again here.
+   * owners and types the user has chosen to save, which are filled in again here from each survey's
+   * newest save (see services/saveLog.ts).
    */
   useSurveys(surveys: { id: string; prefix: string }[]): void {
     this.surveys = surveys;
     this.edits = {};
-    for (const s of surveys) {
-      const saved = ScheduleEdits.readSaved(s.id);
-      for (const [k, e] of Object.entries(saved?.edits ?? {})) {
-        const kept: RowEdit = {};
-        if (e.owner) kept.owner = e.owner;
-        if (e.type) kept.type = e.type;
-        if (kept.owner || kept.type) this.edits[withPrefix(k, s.prefix)] = kept;
+    this.applySaved();
+  }
+
+  /** Fill in the saved owners and types of the surveys shown (over what's there). */
+  private applySaved(): void {
+    const records = this.log.records();
+    for (const s of this.surveys) {
+      for (const [k, e] of Object.entries(this.log.latestFor(s.id, records)?.edits ?? {})) {
+        const key = withPrefix(k, s.prefix);
+        const next: RowEdit = { ...this.edits[key] };
+        if (e.owner) next.owner = e.owner;
+        if (e.type) next.type = e.type;
+        this.edits[key] = next;
       }
     }
   }
 
   /**
-   * Owners and types saved by the user, per survey (file name and object count), without the survey's
-   * key prefix. Nothing else is ever saved: RLs, surfaces, Include, offsets, splits, banks and groups
-   * last for the session only (Callan, 10 Dec).
+   * After a save is deleted: owners and types go back to what's now saved (other edits, such as RLs,
+   * stay). Owners and types entered since the last save are replaced.
    */
-  private static storageKey(id: string): string {
-    return `permits.savedOwnersTypes.v2:${id}`;
+  reapplySaved(): void {
+    for (const [k, e] of Object.entries(this.edits)) {
+      const { owner: _o, type: _t, ...rest } = e;
+      if (Object.keys(rest).length) this.edits[k] = rest;
+      else delete this.edits[k];
+    }
+    this.applySaved();
+    this.listeners.forEach((fn) => fn());
   }
 
-  private static readSaved(id: string): { savedAt: string; edits: Record<string, { owner?: string; type?: string }> } | null {
-    try {
-      const raw = localStorage.getItem(ScheduleEdits.storageKey(id));
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
+  /** Survey ids shown. */
+  surveyIds(): string[] {
+    return this.surveys.map((s) => s.id);
   }
 
   /** Owner and type entries for the surveys shown (what Save would keep). */
@@ -212,48 +223,28 @@ export class ScheduleEdits {
 
   /** When owners and types were last saved for the surveys shown (latest), and how many; null if never. */
   savedInfo(): { entries: number; savedAt: string } | null {
+    const records = this.log.records();
     let entries = 0;
     let savedAt = '';
     for (const s of this.surveys) {
-      const saved = ScheduleEdits.readSaved(s.id);
+      const saved = this.log.latestFor(s.id, records);
       if (!saved) continue;
       entries += Object.keys(saved.edits).length;
-      if (saved.savedAt > savedAt) savedAt = saved.savedAt;
+      if (saved.record.savedAt > savedAt) savedAt = saved.record.savedAt;
     }
     return savedAt ? { entries, savedAt } : null;
   }
 
-  /** Save the owners and types entered for the surveys shown (only when the user asks). Returns how many. */
-  saveOwnersTypes(now = new Date()): number {
-    let total = 0;
-    for (const sv of this.surveys) {
-      const own: Record<string, { owner?: string; type?: string }> = {};
+  /** The owners and types entered, per survey shown, without the surveys' key prefixes (for a save). */
+  ownersTypesBySurvey(): SurveySave[] {
+    return this.surveys.map((sv) => {
+      const own: Record<string, OwnerType> = {};
       for (const [k, e] of Object.entries(this.edits)) {
         if (prefixOf(k) !== sv.prefix || !(e.owner || e.type)) continue;
         own[withoutPrefix(k, sv.prefix)] = { ...(e.owner ? { owner: e.owner } : {}), ...(e.type ? { type: e.type } : {}) };
       }
-      total += Object.keys(own).length;
-      try {
-        if (Object.keys(own).length) localStorage.setItem(ScheduleEdits.storageKey(sv.id), JSON.stringify({ savedAt: now.toISOString(), edits: own }));
-        else localStorage.removeItem(ScheduleEdits.storageKey(sv.id));
-      } catch {
-        /* storage unavailable */
-      }
-    }
-    this.listeners.forEach((fn) => fn());
-    return total;
-  }
-
-  /** Forget the saved owners and types of the surveys shown (what's entered this session stays). */
-  clearSaved(): void {
-    for (const sv of this.surveys) {
-      try {
-        localStorage.removeItem(ScheduleEdits.storageKey(sv.id));
-      } catch {
-        /* storage unavailable */
-      }
-    }
-    this.listeners.forEach((fn) => fn());
+      return { id: sv.id, edits: own };
+    });
   }
 
   onChange(fn: () => void): void {

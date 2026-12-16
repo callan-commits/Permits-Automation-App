@@ -271,3 +271,17 @@ select { max-width: 175px; }
 .byda-others { margin: 8px 0; }
 .byda-help { margin-top: 12px; }
 .byda-help ol { margin: 6px 0; padding-left: 20px; }
+
+/* Saved data (save log) */
+.status-link { font-size: 11px; color: var(--muted); }
+.status-link:hover { color: var(--text); }
+.savelog-dialog { width: min(860px, 94vw); }
+.savelog-table td { vertical-align: top; }
+.savelog-table th { position: static; }
+.savelog-inuse { color: #2ea043; font-weight: 600; }
+.savelog-actions { white-space: nowrap; }
+.savelog-details td, .savelog-confirm td { background: var(--panel-2); }
+.savelog-survey { margin: 4px 0 8px; }
+.savelog-empty { padding: 16px 0; color: var(--muted); }
+.savelog-size { margin-left: auto; }
+.savelog-actions .link-btn + .link-btn { margin-left: 12px; }

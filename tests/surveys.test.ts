@@ -1,3 +1,4 @@
+import { SaveLog, saveOwnersTypes } from '../src/services/saveLog';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mergeSurveys, surveyStorageId } from '../src/cad/merge';
 import { freshStartOnce } from '../src/services/freshStart';
@@ -70,7 +71,7 @@ describe('several surveys shown together', () => {
     expect(fresh.savedInfo()).toBeNull();
     // Save: owners and types only.
     expect(edits.ownersTypesCount()).toBe(2);
-    expect(edits.saveOwnersTypes(new Date('2026-12-10T02:30:00Z'))).toBe(2);
+    expect(saveOwnersTypes(new SaveLog(), edits, { ownersTypes: () => ({}) }, new Date('2026-12-10T02:30:00Z')).entries).toBe(2);
     const alone = new ScheduleEdits();
     alone.useDrawing(surveyStorageId(db));
     expect(alone.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack', type: 'Comms' });
@@ -89,7 +90,7 @@ describe('several surveys shown together', () => {
     again.useDrawing(surveyStorageId(db));
     expect(again.get('F:12d-1:12D_SUPER').owner).toBe('VicTrack');
     // Clear saved.
-    again.clearSaved();
+    new SaveLog().clear();
     const cleared = new ScheduleEdits();
     cleared.useDrawing(surveyStorageId(db));
     expect(cleared.get('F:12d-1:12D_SUPER')).toEqual({});

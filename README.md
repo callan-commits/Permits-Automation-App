@@ -50,7 +50,13 @@ Working:
   - "~" marks levels not surveyed to QL-A, as on existing markups.
   - Pits and other block symbols are treated as one item.
   - Unknown owner, type or RL is highlighted. Type over any value to correct it, or untick to leave a service off. Edits last for the session only (see **Saving** below).
-  - **Saving:** nothing is saved automatically, and the survey file is never changed. At the foot of the schedule, **Save owners & types…** asks first, then keeps only owners and service types (for this survey, and for layers set under **Services…**) in this browser, to be filled in next time. RLs, surfaces, Include, offset ticks, splits, banks and groups are never saved. **Clear saved** forgets them.
+  - **Saving:** nothing is saved automatically, and the survey file is never changed. At the foot of the schedule, **Save owners & types…** asks first, then keeps only owners and service types (for this survey, and for layers set under **Services…**) in this browser, to be filled in next time. RLs, surfaces, Include, offset ticks, splits, banks and groups are never saved.
+  - **Saved data** (a small link in the status bar, or **Saved data…** at the foot of a schedule) lists every save with its date and time, newest first:
+    - which surveys it covers, how many owner/type entries and layer settings it holds, and whether it's **in use** (the newest save of a survey is what's filled in) or replaced by a later save;
+    - **Details** shows the owners and types it holds;
+    - **Delete** removes one save, and the previous save of that survey applies again; **Delete all saves…** clears everything. Owners and types on screen are updated to match. Other edits, like RLs, stay.
+    - Saves no longer in use are kept as history, up to 30.
+  - Saves are kept in **this browser only** (its local storage). Nothing is sent anywhere, so each person (and each browser) has their own saves, and clearing the browser's site data removes them.
   - **Joined services:** pieces of one service that meet end to end are joined into one row and one S number.
     - Pieces join when their ends meet within 1 cm on the same layer, with the same owner, type and QL; a QL change keeps them apart.
     - At a branch, only the straight-on pair is joined.
