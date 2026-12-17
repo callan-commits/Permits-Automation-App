@@ -1,3 +1,4 @@
+import { SaveLog, saveOwnersTypes } from '../src/services/saveLog';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mergeSurveys, surveyStorageId } from '../src/cad/merge';
 import { freshStartOnce } from '../src/services/freshStart';
@@ -70,7 +71,7 @@ describe('several surveys shown together', () => {
     expect(fresh.savedInfo()).toBeNull();
     // Save: owners and types only.
     expect(edits.ownersTypesCount()).toBe(2);
-    expect(edits.saveOwnersTypes(new Date('2026-12-10T02:30:00Z'))).toBe(2);
+    expect(saveOwnersTypes(new SaveLog(), edits, { ownersTypes: () => ({}) }, new Date('2026-12-10T02:30:00Z')).entries).toBe(2);
     const alone = new ScheduleEdits();
     alone.useDrawing(surveyStorageId(db));
     expect(alone.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack', type: 'Comms' });
@@ -89,10 +90,32 @@ describe('several surveys shown together', () => {
     again.useDrawing(surveyStorageId(db));
     expect(again.get('F:12d-1:12D_SUPER').owner).toBe('VicTrack');
     // Clear saved.
-    again.clearSaved();
+    new SaveLog().clear();
     const cleared = new ScheduleEdits();
     cleared.useDrawing(surveyStorageId(db));
     expect(cleared.get('F:12d-1:12D_SUPER')).toEqual({});
+  });
+
+  it('session edits stay while a survey stays shown, as others are ticked or closed; not once it is reloaded', () => {
+    const [da, db] = [a(), b()];
+    const edits = new ScheduleEdits();
+    edits.useSurveys([{ id: surveyStorageId(da), prefix: '', token: da }]);
+    edits.set('F:12d-1:12D_SUPER', { owner: 'Telstra', rl: '31.2' });
+    // Tick B: A's unsaved edits are kept.
+    edits.useSurveys([
+      { id: surveyStorageId(da), prefix: '', token: da },
+      { id: surveyStorageId(db), prefix: '2~', token: db },
+    ]);
+    expect(edits.get('F:12d-1:12D_SUPER')).toEqual({ owner: 'Telstra', rl: '31.2' });
+    edits.set('F:2~12d-1:12D_SUPER', { owner: 'VicTrack' });
+    // Close A: B's edit is kept.
+    edits.useSurveys([{ id: surveyStorageId(db), prefix: '2~', token: db }]);
+    expect(edits.get('F:2~12d-1:12D_SUPER')).toEqual({ owner: 'VicTrack' });
+    expect(edits.get('F:12d-1:12D_SUPER')).toEqual({});
+    // B reloaded (a new revision of the file): its numbering may have moved, so nothing unsaved carries.
+    const db2 = b();
+    edits.useSurveys([{ id: surveyStorageId(db2), prefix: '2~', token: db2 }]);
+    expect(edits.get('F:2~12d-1:12D_SUPER')).toEqual({});
   });
 });
 

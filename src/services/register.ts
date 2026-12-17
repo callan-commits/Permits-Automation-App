@@ -8,6 +8,7 @@
  *   4. a guess from the layer name        (e.g. GAS-MULTINET -> Gas, Multinet Gas)
  * Anything still unknown is reported as null so the UI can highlight it.
  */
+import { type OwnerType, SaveLog } from './saveLog';
 import type { CadDrawing, CadFeature, CadMeta } from '../cad/types';
 import {
   DESCRIPTION_FIELDS,
@@ -242,12 +243,6 @@ function readInfo(meta: CadMeta | undefined): DataInfo {
 
 // ---------- register ----------
 
-/**
- * Layer owners and types the user has chosen to save (with the schedule's Save button). Layer settings
- * otherwise last for the session only; overhead and "not a service" are never saved.
- */
-const STORAGE_KEY = 'permits.layerOwnersTypes.v2';
-
 export interface LayerSummary {
   layer: string;
   featureCount: number;
@@ -270,20 +265,37 @@ export class ServiceRegister {
   private settings: Record<string, LayerSetting>;
   private listeners: (() => void)[] = [];
 
-  constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeLocalStorage()) {
+  /**
+   * Layer settings last for the session only, except owners and types the user saves with the
+   * schedule's Save button: those come from the newest save (services/saveLog.ts). Overhead and
+   * "not a service" are never saved.
+   */
+  constructor(
+    storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeLocalStorage(),
+    private readonly log: SaveLog = new SaveLog(storage),
+  ) {
     this.settings = {};
-    try {
-      const raw = this.storage?.getItem(STORAGE_KEY);
-      const saved = raw ? (JSON.parse(raw) as Record<string, LayerSetting>) : {};
-      for (const [layer, s] of Object.entries(saved ?? {})) {
-        const kept: LayerSetting = {};
-        if (s.owner) kept.owner = s.owner;
-        if (s.type) kept.type = s.type;
-        if (kept.owner || kept.type) this.settings[layer] = kept;
-      }
-    } catch {
-      this.settings = {};
+    this.applySaved();
+  }
+
+  private applySaved(): void {
+    for (const [layer, s] of Object.entries(this.log.latestLayers())) {
+      const next: LayerSetting = { ...this.settings[layer] };
+      if (s.owner) next.owner = s.owner;
+      if (s.type) next.type = s.type;
+      this.settings[layer] = next;
     }
+  }
+
+  /** After a save is deleted: layer owners and types go back to what's now saved (overhead etc. stay). */
+  reapplySaved(): void {
+    for (const [layer, s] of Object.entries(this.settings)) {
+      const { owner: _o, type: _t, ...rest } = s;
+      if (Object.keys(rest).length) this.settings[layer] = rest;
+      else delete this.settings[layer];
+    }
+    this.applySaved();
+    this.listeners.forEach((fn) => fn());
   }
 
   /** Layers with an owner or type set (what Save would keep). */
@@ -291,25 +303,11 @@ export class ServiceRegister {
     return Object.values(this.settings).filter((s) => s.owner || s.type).length;
   }
 
-  /** Save the layer owners and types set (only when the user asks). Returns how many layers. */
-  saveOwnersTypes(): number {
-    const own: Record<string, LayerSetting> = {};
+  /** The layer owners and types set (for a save). */
+  ownersTypes(): Record<string, OwnerType> {
+    const own: Record<string, OwnerType> = {};
     for (const [layer, s] of Object.entries(this.settings)) if (s.owner || s.type) own[layer] = { ...(s.owner ? { owner: s.owner } : {}), ...(s.type ? { type: s.type } : {}) };
-    try {
-      this.storage?.setItem(STORAGE_KEY, JSON.stringify(own));
-    } catch {
-      /* storage unavailable */
-    }
-    return Object.keys(own).length;
-  }
-
-  /** Forget the saved layer owners and types (what's set this session stays). */
-  clearSaved(): void {
-    try {
-      this.storage?.setItem(STORAGE_KEY, '{}');
-    } catch {
-      /* storage unavailable */
-    }
+    return own;
   }
 
   onChange(fn: () => void): void {

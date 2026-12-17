@@ -1,3 +1,4 @@
+import { SaveLog, saveOwnersTypes } from '../src/services/saveLog';
 import { describe, expect, it } from 'vitest';
 import { ServiceRegister, guessFromLayerName, infoFromData, normaliseOwner, parseQl, tokenize } from '../src/services/register';
 import type { CadDrawing, CadFeature } from '../src/cad/types';
@@ -118,18 +119,20 @@ describe('resolution order', () => {
 
   it('keeps layer edits for the session only, unless owners and types are saved (and nothing else is)', () => {
     const store = memoryStorage();
-    const a = new ServiceRegister(store);
+    const log = new SaveLog(store);
+    const a = new ServiceRegister(store, log);
+    const save = () => saveOwnersTypes(log, { ownersTypesBySurvey: () => [] }, a);
     a.setLayer('UNKNOWN SERVICE', { type: 'Water', owner: 'yvw', overhead: true, ignore: false });
     expect(a.resolve(line('UNKNOWN SERVICE'))).toMatchObject({ type: 'Water', owner: 'Yarra Valley Water', overhead: true });
     // Not saved by default.
     expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({});
     // Saved on request: owner and type only (overhead is never saved).
-    expect(a.saveOwnersTypes()).toBe(1);
+    expect(save().layers).toBe(1);
     expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({ type: 'Water', owner: 'Yarra Valley Water' });
     a.setLayer('OTHER', { ignore: true });
-    a.saveOwnersTypes();
+    save();
     expect(new ServiceRegister(store).isService('OTHER')).toBe(true);
-    a.clearSaved();
+    log.clear();
     expect(new ServiceRegister(store).layerSetting('UNKNOWN SERVICE')).toEqual({});
   });
 

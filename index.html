@@ -6,7 +6,7 @@
     <!-- Keep the app out of search engines (the repo is public, the app is internal). -->
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="googlebot" content="noindex, nofollow, noarchive" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Crect x="1" y="1" width="30" height="30" rx="8" fill="%23ffcc00"/%3E%3Crect x="9.5" y="10.5" width="13" height="11" rx="1.5" fill="none" stroke="%2315181d" stroke-width="2" stroke-dasharray="3.2 2.2"/%3E%3Cpath d="M4.5 23 L27.5 9" stroke="%2315181d" stroke-width="2.6" stroke-linecap="round"/%3E%3Ccircle cx="16" cy="16" r="2.6" fill="%2315181d" stroke="%23ffcc00" stroke-width="1.2"/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%23ffcc00'/%3E%3Crect x='9.5' y='10.5' width='13' height='11' rx='1.5' fill='none' stroke='%2315181d' stroke-width='2' stroke-dasharray='3.2 2.2'/%3E%3Cpath d='M4.5 23 L27.5 9' stroke='%2315181d' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%2315181d' stroke='%23ffcc00' stroke-width='1.2'/%3E%3C/svg%3E" />
     <title>GPP Automation System</title>
   </head>
   <body>
@@ -16,15 +16,6 @@
         <span class="brand-name">GPP Automation System</span>
         <span class="tag">prototype</span>
       </a>
-      <label class="btn primary" title="Open utility surveys: DWG, DXF or 12d (.12daz / .12da). Pick several at once, or open more later: they are shown together.">
-        Open survey
-        <input id="file-input" type="file" accept=".dwg,.dxf,.12daz,.12da" multiple hidden />
-      </label>
-      <label class="btn" title="Open a feature survey (DWG/DXF with levels across the site): callouts then show the surface and the service's depth">
-        Open feature survey
-        <input id="feature-input" type="file" accept=".dwg,.dxf,.12daz,.12da" hidden />
-      </label>
-      <span class="sep"></span>
       <button id="draw-rect" class="btn tool" title="Click two opposite corners (or click-drag) to draw a box square to the screen">▭ Box</button>
       <button id="draw-polygon" class="btn tool" title="Click each corner; finish by clicking the first corner, double-clicking or pressing Enter">⬠ Free-form</button>
       <span class="sep"></span>
@@ -37,6 +28,8 @@
 
     <main class="layout">
       <aside class="sidebar">
+        <section id="surveys-panel" class="panel surveys-panel"></section>
+
         <section class="panel">
           <h2>Boxes <span id="box-count" class="count"></span></h2>
           <div id="box-list" class="muted">Use <b>▭ Box</b> or <b>⬠ Free-form</b> to mark the work area.</div>
@@ -52,7 +45,7 @@
         <section id="layers-panel" class="panel">
           <details id="layers-details" class="layers-details">
             <summary><h2>Layers <span id="layer-count" class="count"></span></h2></summary>
-            <div id="drawing-info" class="drawing-mini muted">No survey loaded. Open a DWG, DXF or 12d file, or drop one on the map.</div>
+            <div id="drawing-info" class="drawing-mini muted">No survey shown. Tick surveys under Surveys.</div>
             <div id="svc-notice" class="svc-notice ok" hidden></div>
             <div class="layer-controls">
               <input id="layer-filter" type="search" placeholder="Filter layers…" />
@@ -63,7 +56,7 @@
             <ul id="layer-list" class="layer-list"></ul>
             <div id="feature-panel" class="feature-sub">
               <h3>Feature survey</h3>
-              <div id="feature-survey-info" class="muted">None loaded. Open a feature survey (a DWG with levels across the site) to show the surface and depth on each callout.</div>
+              <div id="feature-survey-info" class="muted">None shown. Pick one under Surveys (from the folder's Feature survey subfolder) to show the surface and depth on each callout.</div>
             </div>
           </details>
         </section>
@@ -79,7 +72,6 @@
           <button id="rot-north" class="btn small" title="Grid north up">North up</button>
           <button id="rot-box" class="btn small" title="Rotate so the selected box runs left to right">Align to box</button>
         </div>
-        <div id="drop-overlay" class="drop-overlay" hidden>Drop a DWG, DXF or 12daz to open</div>
         <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busy-text">Reading drawing…</span></div>
         <div id="toast" class="toast" hidden></div>
       </div>
@@ -91,6 +83,7 @@
       <span id="status-scale"></span>
       <span class="spacer"></span>
       <span class="muted">Files are processed in your browser and are not uploaded.</span>
+      <button type="button" id="open-saves" class="link-btn status-link" title="Owners and types you've saved in this browser: view or delete them">Saved data</button>
       <span id="status-version" class="version-badge"></span>
     </footer>
 

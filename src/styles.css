@@ -271,3 +271,34 @@ select { max-width: 175px; }
 .byda-others { margin: 8px 0; }
 .byda-help { margin-top: 12px; }
 .byda-help ol { margin: 6px 0; padding-left: 20px; }
+
+/* Saved data (save log) */
+.status-link { font-size: 11px; color: var(--muted); }
+.status-link:hover { color: var(--text); }
+.savelog-dialog { width: min(860px, 94vw); }
+.savelog-table td { vertical-align: top; }
+.savelog-table th { position: static; }
+.savelog-inuse { color: #2ea043; font-weight: 600; }
+.savelog-actions { white-space: nowrap; }
+.savelog-details td, .savelog-confirm td { background: var(--panel-2); }
+.savelog-survey { margin: 4px 0 8px; }
+.savelog-empty { padding: 16px 0; color: var(--muted); }
+.savelog-size { margin-left: auto; }
+.savelog-actions .link-btn + .link-btn { margin-left: 12px; }
+
+/* Surveys panel (survey folder, v1.0.0) */
+.surveys-panel .sv-folder { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 6px; word-break: break-all; }
+.surveys-panel .sv-links { margin-left: auto; white-space: nowrap; }
+.surveys-panel .sv-links .link-btn + .link-btn { margin-left: 10px; }
+.surveys-panel .sv-group { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 8px 0 4px; }
+.surveys-panel .sv-list { max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.surveys-panel .sv-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'box name badge' '. meta meta'; column-gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+.surveys-panel .sv-file:hover { background: var(--panel-2); }
+.surveys-panel .sv-file input { grid-area: box; margin: 2px 0 0; }
+.surveys-panel .sv-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.surveys-panel .sv-meta { grid-area: meta; font-size: 11px; color: var(--muted); }
+.surveys-panel .sv-badge { grid-area: badge; font-size: 10px; padding: 1px 5px; border-radius: 8px; background: var(--panel-2); color: var(--muted); align-self: center; }
+.surveys-panel .sv-badge.upd { background: #ffcc00; color: #15181d; font-weight: 600; }
+.surveys-panel .sv-msg { border: 1px solid #c0392b; background: rgba(192, 57, 43, 0.12); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.surveys-panel .sv-help { margin-top: 8px; font-size: 12px; }
+.surveys-panel .sv-help ol { margin: 6px 0; padding-left: 18px; }
