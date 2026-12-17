@@ -1,5 +1,8 @@
 import { SaveLog, saveOwnersTypes } from './services/saveLog';
 import { SaveLogDialog } from './ui/saveLogDialog';
+import { SurveyPanel } from './ui/surveyPanel';
+import type { DirHandle } from './survey/folder';
+import { fingerprintsOf, serviceFingerprints } from './services/fingerprint';
 import { BydaDialog } from './ui/bydaDialog';
 import { enableRightDragRotate } from './map/rightDragRotate';
 import 'ol/ol.css';
@@ -22,7 +25,7 @@ import { ScheduleLayer } from './map/scheduleLayer';
 import { type LevelLayer, type SurfaceLevel, SurfaceModel, extractLevels } from './analysis/surface';
 import { renderFeaturePanel } from './ui/featurePanel';
 import { ServiceRegister } from './services/register';
-import { DeletedRows, ScheduleEdits, type ScheduleRow, scheduleRows } from './services/scheduleModel';
+import { DeletedRows, ScheduleEdits, type ScheduleRow, prefixOf, scheduleRows, withoutPrefix } from './services/scheduleModel';
 import { ScheduleDialog } from './ui/scheduleDialog';
 import { checkPermits } from './permits/evaluate';
 import { PermitRules } from './permits/rules';
@@ -262,11 +265,18 @@ async function openFiles(files: File[]) {
   if (drawing?.focusExtent) map.getView().fit(drawing.focusExtent, { padding: [40, 40, 40, 40], maxZoom: 21 });
 }
 
-/** Stop showing a survey. */
-function removeSurvey(fileName: string) {
-  surveys = surveys.filter((s) => s.drawing.fileName !== fileName);
+/** Stop showing surveys. */
+function removeSurveys(fileNames: string[]) {
+  const drop = new Set(fileNames);
+  surveys = surveys.filter((s) => !drop.has(s.drawing.fileName));
   if (!surveys.length) surveyCounter = 0;
   showSurveys(null);
+}
+
+/** Stop showing a survey (✕ under Layers): also unticked under Surveys. */
+function removeSurvey(fileName: string) {
+  removeSurveys([fileName]);
+  surveyPanel.untick(fileName);
 }
 
 /** Show the open surveys together: the map, schedules, permits and printouts all use the combination. */
@@ -275,7 +285,11 @@ function showSurveys(fitTo: CadDrawing['focusExtent']) {
   drawing = d;
   utilities.setDrawing(d);
   engine = d ? new ScheduleEngine(d) : null;
-  edits.useSurveys(surveys.map((s) => ({ id: surveyStorageId(s.drawing), prefix: s.prefix })));
+  // Fingerprints let saved owners and types carry over to new revisions of a survey.
+  const fps = engine ? serviceFingerprints(engine) : null;
+  edits.useSurveys(
+    surveys.map((s) => ({ id: surveyStorageId(s.drawing), prefix: s.prefix, token: s.drawing, ...(fps ? { fps: fingerprintsOf(fps, s.prefix, prefixOf, withoutPrefix) } : {}) })),
+  );
   renderSurveys();
   $('layer-count').textContent = d ? `${d.layers.length}${surveys.length > 1 ? ` · ${surveys.length} surveys` : ''}` : '';
   refreshLayers();
@@ -296,14 +310,6 @@ function renderSurveys() {
     removeSurvey,
   );
 }
-
-$<HTMLInputElement>('file-input').addEventListener('change', async (e) => {
-  const input = e.target as HTMLInputElement;
-  const files = [...(input.files ?? [])];
-  input.value = '';
-  if (files.length === 1) await openFile(files[0].name, await files[0].arrayBuffer());
-  else if (files.length) await openFiles(files);
-});
 
 // ---- feature survey (ground levels, for depths) ----
 interface FeatureSurvey {
@@ -355,13 +361,18 @@ function renderFeature() {
         renderBoxes();
       },
       remove: () => {
-        feature = null;
-        renderFeature();
-        renderBoxes();
+        clearFeature();
+        surveyPanel.untickFeature();
         toast('Feature survey removed: callouts show the RL only.');
       },
     },
   );
+}
+
+function clearFeature() {
+  feature = null;
+  renderFeature();
+  renderBoxes();
 }
 
 async function openFeatureSurvey(name: string, buffer: ArrayBuffer) {
@@ -402,33 +413,15 @@ async function openFeatureSurvey(name: string, buffer: ArrayBuffer) {
   }
 }
 
-$<HTMLInputElement>('feature-input').addEventListener('change', async (e) => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (file) await openFeatureSurvey(file.name, await file.arrayBuffer());
-  input.value = '';
-});
-
-// Drag and drop onto the map
-const mapWrap = document.querySelector('.map-wrap') as HTMLElement;
-let dragDepth = 0;
-mapWrap.addEventListener('dragenter', (e) => {
-  e.preventDefault();
-  dragDepth++;
-  $('drop-overlay').hidden = false;
-});
-mapWrap.addEventListener('dragover', (e) => e.preventDefault());
-mapWrap.addEventListener('dragleave', () => {
-  if (--dragDepth <= 0) $('drop-overlay').hidden = true;
-});
-mapWrap.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  dragDepth = 0;
-  $('drop-overlay').hidden = true;
-  const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(dwg|dxf|12daz?)$/i.test(f.name));
-  if (!files.length) return toast('Please drop .dwg, .dxf or .12daz files', true);
-  if (files.length === 1) await openFile(files[0].name, await files[0].arrayBuffer());
-  else await openFiles(files);
+// ---- survey folder (v1.0.0): surveys come from the synced SharePoint folder, ticked in the left panel ----
+const surveyPanel = new SurveyPanel($('surveys-panel'), {
+  shownUtility: () => surveys.map((s) => s.drawing.fileName),
+  shownFeature: () => feature?.name ?? null,
+  open: (files) => openFiles(files),
+  remove: (names) => removeSurveys(names),
+  openFeature: async (file) => openFeatureSurvey(file.name, await file.arrayBuffer()),
+  clearFeature,
+  toast,
 });
 
 // ---- layers panel ----
@@ -502,7 +495,7 @@ $('open-rules').addEventListener('click', () => rulesDialog.open());
 // Saved data: the log of owner/type saves (view, delete), from the status bar or a schedule's foot.
 const saveLogDialog = new SaveLogDialog(
   saveLog,
-  () => edits.surveyIds(),
+  (recordId) => edits.usesSave(recordId),
   () => {
     edits.reapplySaved();
     register.reapplySaved();
@@ -645,4 +638,7 @@ map.on('moveend', () => {
 });
 
 // Expose for debugging / automated tests.
-(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, rowsForBox, deletedRows, getDrawing: () => drawing, getSurveys: () => surveys.map((s) => s.drawing.fileName), removeSurvey, getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
+(window as unknown as Record<string, unknown>).__app = { map, boxes, utilities, register, rules, edits, rowsForRing, rowsForBox, deletedRows, getDrawing: () => drawing, getSurveys: () => surveys.map((s) => s.drawing.fileName), removeSurvey, openFiles, surveyPanel, useSurveyFolder: (dir: DirHandle) => surveyPanel.useFolder(dir), getEngine: () => engine, getFeature: () => feature, openFile, openFeatureSurvey, renderBoxes };
+
+// Reopen the survey folder chosen last time, and show the surveys ticked then.
+void surveyPanel.init();

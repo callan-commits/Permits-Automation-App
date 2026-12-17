@@ -13,8 +13,8 @@ export class SaveLogDialog {
 
   constructor(
     private log: SaveLog,
-    /** Surveys shown now (ids), to say what a deletion changes on screen. */
-    private shownSurveys: () => string[],
+    /** Whether owners or types shown now came from a save, to say what a deletion changes on screen. */
+    private affectsShown: (recordId: string) => boolean,
     /** Called after saves are deleted that were in use: owners and types shown go back to what's saved. */
     private reapply: () => void,
     private toast: (m: string, isError?: boolean) => void,
@@ -35,18 +35,21 @@ export class SaveLogDialog {
 
   private render(): void {
     const records = this.log.records();
-    const shown = new Set(this.shownSurveys());
+    const supplies = this.log.supplies(records);
     const fmt = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const rows = records
       .map((r) => {
-        const use = this.log.usage(r, records);
+        const use = this.log.usage(r, records, supplies);
         const entries = r.surveys.reduce((n, s) => n + Object.keys(s.edits).length, 0);
         const layers = Object.keys(r.layers).length;
-        const status = use.surveys.length || use.layers ? '<span class="savelog-inuse">In use</span>' : '<span class="muted">Replaced by a later save</span>';
+        const status =
+          use.services || use.layers
+            ? `<span class="savelog-inuse">In use</span>${use.services ? `<div class="muted">newest save of ${use.services} service${use.services === 1 ? '' : 's'}</div>` : ''}`
+            : '<span class="muted">Replaced by later saves</span>';
         const surveys = r.surveys.length ? r.surveys.map((s) => `<div>${esc(surveyName(s.id))}</div>`).join('') : '<span class="muted">(layers only)</span>';
         const confirm =
           this.confirming === r.id
-            ? `<tr class="savelog-confirm"><td colspan="6">${this.deleteWarning(r, records, shown)}
+            ? `<tr class="savelog-confirm"><td colspan="6">${this.deleteWarning(r, records)}
                 <button type="button" class="btn small danger sl-del-yes" data-id="${esc(r.id)}">Delete save</button>
                 <button type="button" class="btn small sl-cancel">Cancel</button></td></tr>`
             : '';
@@ -79,17 +82,25 @@ export class SaveLogDialog {
   }
 
   /** What deleting a save changes. */
-  private deleteWarning(r: SaveRecord, records: SaveRecord[], shown: Set<string>): string {
+  private deleteWarning(r: SaveRecord, records: SaveRecord[]): string {
     const use = this.log.usage(r, records);
-    if (!use.surveys.length && !use.layers) return 'Delete this save? It has been replaced by a later one, so nothing else changes.';
-    const rest = records.filter((x) => x.id !== r.id);
-    const parts = use.surveys.map((id) => {
-      const prev = this.log.latestFor(id, rest);
-      return `${esc(surveyName(id))}: ${prev ? `the save of ${new Date(prev.record.savedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} applies instead` : 'nothing saved any more'}`;
-    });
-    if (use.layers) parts.push(rest[0] ? 'layer settings: from the next newest save' : 'layer settings: none saved any more');
-    const onScreen = use.surveys.some((id) => shown.has(id)) || use.layers;
-    return `Delete this save? ${parts.join('; ')}.${onScreen ? ' Owners and types shown now are updated to match (any entered since your last save are replaced).' : ''}`;
+    if (!use.services && !use.layers) return 'Delete this save? Later saves have replaced everything in it, so nothing else changes.';
+    const parts: string[] = [];
+    if (use.services) {
+      const all = this.log.index(records);
+      const rest = this.log.index(records.filter((x) => x.id !== r.id));
+      let back = 0;
+      for (const [fp, hit] of all) if (hit.record.id === r.id && rest.has(fp)) back++;
+      const blank = use.services - back;
+      parts.push(
+        `It's the newest save of ${use.services} service${use.services === 1 ? '' : 's'}: ` +
+          [back ? `${back} go${back === 1 ? 'es' : ''} back to an earlier save` : '', blank ? `${blank} will have nothing saved` : ''].filter(Boolean).join(', ') +
+          '.',
+      );
+    }
+    if (use.layers) parts.push(records.length > 1 ? 'Layer settings come from the next newest save.' : 'No layer settings will be saved.');
+    const onScreen = this.affectsShown(r.id) || use.layers;
+    return `Delete this save? ${parts.join(' ')}${onScreen ? ' Owners and types shown now are updated to match (any entered since your last save are replaced).' : ''}`;
   }
 
   private details(r: SaveRecord): string {
@@ -138,14 +149,14 @@ export class SaveLogDialog {
         const r = records.find((x) => x.id === id);
         if (!r) return;
         const use = this.log.usage(r, records);
-        const shown = new Set(this.shownSurveys());
+        const onScreen = this.affectsShown(id) || use.layers;
         this.confirming = null;
         try {
           this.log.remove(id);
         } catch (e) {
           return this.toast(e instanceof StorageFullError ? e.message : 'The save could not be deleted.', true);
         }
-        if (use.layers || use.surveys.some((s) => shown.has(s))) this.reapply();
+        if (onScreen) this.reapply();
         this.toast('Save deleted. Survey files are unchanged.');
       }),
     );

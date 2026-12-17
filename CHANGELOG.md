@@ -2,13 +2,31 @@
 
 The version shows at the bottom right of the app (hover over it for the build number and date).
 
-- **Numbering:** versions are numbered `MAJOR.MINOR.PATCH`. While the app is a prototype, MAJOR stays 0: MINOR goes up for a tranche of new features, PATCH for fixes only.
+- **Numbering:** versions are numbered `MAJOR.MINOR.PATCH`. v1.0.0 (17 Dec 2026) is the first full version; MAJOR stayed 0 while the app was a prototype. MINOR goes up for a tranche of new features, PATCH for fixes only.
 - **Known good:** a version marked ✅ has been tested end to end and is safe to go back to. Each is kept on its own branch, named `known-good/vX.Y.Z`, which is never changed or deleted.
 
 ## Going back to a known-good version
 
 1. **Look at it:** on GitHub, pick `known-good/v0.5.0` in the branch list. **Code → Download ZIP** gets that exact version.
 2. **Put the live app back to it:** ask Claude to "revert to v0.5.0", or run `git revert` on the commits made since. This is done through a pull request, as usual, so nothing is lost and it can be undone.
+
+## v1.0.0 (17 Dec 2026)
+
+- **Surveys come from a survey folder.** It's the job's SharePoint folder, synced to each computer with OneDrive, so files aren't uploaded every visit.
+  - A new **Surveys** section at the top of the side panel lists the folder's files: utility surveys at the top level, the feature survey in a **Feature survey** subfolder. Other subfolders (e.g. Superseded) and other files are ignored.
+  - Tick the surveys to show (and pick a feature survey, or None), then press **Show ticked surveys**. The ticks are remembered, so the same surveys load by themselves next visit. At most, the browser asks once to allow access.
+  - Each file shows its date and size, marked **New** or **Updated** since it was last shown. Changed files are reloaded.
+  - **Refresh** re-reads the folder; **Change folder…** picks another. Setup steps are in the README.
+  - Files are read where they are: nothing is uploaded, and survey files are never changed. This needs Microsoft Edge or Google Chrome.
+- **Removed:** the **Open survey** and **Open feature survey** buttons, and drag-and-drop onto the map. Surveys come from the folder only.
+- **Saved owners and types carry over to new revisions.**
+  - Saves now follow each service by its layer, 12d string name, shape and position (to the cm), rather than its number in the file, which changes on every export.
+  - The newest save of each service wins. A service that was re-surveyed or moved is left blank to be checked.
+  - Saves made with earlier versions are converted the first time their survey is opened.
+- **Saved data:** a save is "In use" while it's the newest save of any service; deleting one says how many services go back to an earlier save.
+- **Fix:** edits made this session (owners, RLs, Include…) are no longer lost when another survey is ticked or one is closed. They're kept for each survey that stays shown; a survey that's reloaded or closed starts again from its saves.
+- **Fix:** "Last saved" now shows straight after saving, not only after the survey is reopened.
+- **Fix:** the browser-tab icon's markup was malformed.
 
 ## v0.22.0 (17 Dec 2026)
 

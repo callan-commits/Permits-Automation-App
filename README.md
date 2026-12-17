@@ -4,26 +4,54 @@
 
 An app intended to automate the civil engineering ground penetration permit process on rail jobs.
 
-**Open the app:** https://callan-commits.github.io/Permits-Automation-App/
+**Open the app:** https://callan-commits.github.io/Permits-Automation-App/ in **Microsoft Edge** or **Google Chrome** (the survey folder needs one of these).
 
 **Version:** shown at the bottom right of the app. See [CHANGELOG.md](CHANGELOG.md) for what each version contains and which are marked known good (✅). Each known-good version is kept on a `known-good/vX.Y.Z` branch.
 
 The live app asks search engines not to index it (`noindex`), even though the repository is public.
-## Current status (prototype v0.1)
+## Setting up the survey folder (v1.0.0)
+
+Surveys aren't uploaded each time. The app reads them straight from a SharePoint folder that's synced to each user's computer. Survey files are never uploaded or published, and never changed.
+
+**Once, for the job (SharePoint):**
+1. Make a folder for the surveys in the job's SharePoint or Teams site, e.g. `GPP Automation/Surveys`.
+2. Put the current utility surveys (`.12daz`, `.12da`, `.dwg`, `.dxf`) directly in it, one file per survey.
+3. Make a subfolder named **Feature survey** for the feature survey (ground levels, for depths).
+4. Optionally, make a **Superseded** subfolder for old revisions. The app ignores every subfolder except Feature survey.
+5. Give everyone who uses the app read access, and the person who updates the surveys edit access.
+
+**Once, for each person:**
+1. Open the folder in SharePoint and click **Sync**, or **Add shortcut to My files**, so it appears in File Explorer under the Acciona OneDrive.
+   - Optionally, right-click it in File Explorer and choose **Always keep on this device**, so updates load without a download pause.
+2. Open the app and click **Choose survey folder…** under **Surveys**. Pick that folder (the folder itself, not OneDrive as a whole), then allow the browser to view its files.
+
+**Each visit:** the app reopens the same folder and shows the surveys ticked last time. If the browser asks again, click **Open surveys** and allow it; recent Edge and Chrome versions offer "Allow on every visit".
+
+**When a new revision arrives:**
+1. Replace the old file in the folder (or move the old one to Superseded) and add the new one.
+2. OneDrive syncs it to everyone, and the app loads it next time it opens, or when **Refresh** then **Show ticked surveys** is pressed.
+3. Changed files are marked **Updated**, and new files **New**.
+4. Saved owners and types carry over to the new revision, even if the file is renamed. They're matched by each service's layer, name and position; services that were re-surveyed or moved are left blank to be checked.
+
+## Current status (v1.0.0)
 
 Working:
 
-- **Open utility surveys**: `.dwg` (via [LibreDWG](https://www.gnu.org/software/libredwg/) compiled to WebAssembly), ASCII `.dxf`, and 12d Model `.12daz` / `.12da`. Open from the toolbar or drag onto the map.
+- **Surveys** (top of the side panel): the survey folder's files as a ticklist.
+  - Tick utility surveys, pick a feature survey (or None), and press **Show ticked surveys**: new or changed files are opened and unticked ones closed. The ticks are remembered for next visit.
+  - Each file shows its date and size, with **New** or **Updated** since it was last shown. **Refresh** reads the folder again; **Change folder…** picks another.
+  - Formats: `.dwg` (via [LibreDWG](https://www.gnu.org/software/libredwg/) compiled to WebAssembly), ASCII `.dxf`, and 12d Model `.12daz` / `.12da`. There's no Open button or drag-and-drop: surveys come from the folder only.
   - **12d files:**
     - Each 12d model becomes a layer, and each string's attributes become its object data. Owner, service type and QL are read from `OWNER` / `TYPE` / `QUALITY_LEVEL`, or VicTrack's `VT_UTL_OWNER` etc.
     - Lines keep their 3D levels, and arcs, circles and single-point strings are drawn. A positive 12d radius is a clockwise arc.
     - Per-vertex survey attributes are skipped, so even very large exports open quickly. They're streamed: unzipped and decoded in the background, a piece at a time.
-- **Several surveys at once**: open DWG, DXF or 12d files one after another, or pick several together (or drop them on the map); they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys open, each with ✕ to stop showing it. Opening a file with the same name again replaces it. Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Saved owners and types are kept per survey, so they apply whatever a survey is shown with.
+- **Several surveys at once**: tick several; they're shown together, and schedules, permits and printouts cover all of them. The Layers section lists the surveys shown, each with ✕ to stop showing it (which also unticks it). Layers of the same name in different surveys show as one layer. A clicked object shows which survey it came from. Saved owners and types follow each service, so they apply whatever a survey is shown with, and carry over to its next revision.
 - **Display over aerial imagery**: the map runs in MGA2020 Zone 55 (EPSG:7855), the only grid the app uses; there is no grid selector. Drawing coordinates are never altered. The **Imagery** menu offers:
   - **Site imagery – latest (25 Nov 2026)**, the default: the newest of the project's aerial captures, served with the app (now the 7 cm SPA AWP 10 MARS1 monthly site-wide capture of 25 Nov 2026, about 4.5 × 4.5 km around the site; outside the flight area the map is dark). The 4 Nov 2026 capture is still listed. It moves to a new capture as soon as one is added. When there are several captures, each is also listed by date, so older imagery can be shown.
   - **Esri World Imagery**, reprojected to fit.
   - **None** (dark background).
 - **Side panel**, top to bottom:
+  - **Surveys:** the survey folder's ticklist (see above).
   - **Boxes:** a card per work area.
   - **Selected feature:** details of the utility clicked on the map, in a framed box.
   - **Layers:** collapsed until clicked. It shows the survey file and its extent, the layer list and the feature survey's layers. Colours follow the CAD layer colours, with toggles, a filter and a feature count. Layers that are off or frozen in the drawing start hidden.
@@ -74,7 +102,7 @@ Working:
   - Map markers (S1, S2…) show where each RL applies, with a dashed line showing the gap for services that don't cross. While a schedule is open, the markers are for that box.
   - **The schedule opens in a floating panel**, so the map stays usable alongside it. The map shifts so the box isn't hidden behind the panel. Drag the panel by its title bar and resize it from the bottom-right corner; it reopens where you left it. **⧉ Pop out** moves it into its own browser window (e.g. on a second screen). Edits and **Show on map** clicks there update the app, and **Back to app** docks it again. The browser must allow pop-ups for the site.
   - Layers can be marked **not a service** in the Services table (survey points, fences, contours…).
-- **Depths** (**Open feature survey**):
+- **Depths** (the feature survey, picked under **Surveys**):
   - **What it reads:** a feature survey DWG/DXF (or 12d) with levels across the site. Levels come from 3D points, spot-height blocks (RL/LEVEL attribute or insertion level) and 3D string vertices. Level text is used only if there are hardly any 3D levels.
   - **Layers:** layers named like inverts, pipes, cables, overhead wires or roofs are left out by default. Every layer can be ticked or unticked under **Feature survey** in the Layers section.
   - **Surface at a callout point:**
@@ -144,7 +172,7 @@ npm install
 npm run dev        # then open http://localhost:5173
 ```
 
-Open a DWG, DXF or 12d file (.12daz / .12da) with **Open survey**, or drag it onto the map. A synthetic test survey (invented geometry near Caulfield) is kept in `tests/data/` for the automated tests; it is not published with the app.
+Choose a folder of surveys under **Surveys** (any local folder works for testing). A synthetic test survey (invented geometry near Caulfield) is kept in `tests/data/` for the automated tests; it is not published with the app.
 
 Other commands:
 

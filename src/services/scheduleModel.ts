@@ -76,11 +76,18 @@ const KEY_HANDLE = /(^|:)(F|B):/g;
 function withPrefix(key: string, prefix: string): string {
   return prefix ? key.replace(KEY_HANDLE, `$1$2:${prefix}`) : key;
 }
-function withoutPrefix(key: string, prefix: string): string {
+/** A survey shown: its storage id, key prefix, service fingerprints, and (optionally) the loaded drawing, so session edits are kept only while it's the same one. */
+export interface ShownSurvey {
+  id: string;
+  prefix: string;
+  fps?: Map<string, string>;
+  token?: unknown;
+}
+export function withoutPrefix(key: string, prefix: string): string {
   return prefix ? key.split(`F:${prefix}`).join('F:').split(`B:${prefix}`).join('B:') : key;
 }
 /** The survey prefix on a key's (first) handle: '' for the first survey. */
-function prefixOf(key: string): string {
+export function prefixOf(key: string): string {
   return /(?:^|:)(?:F|B):(\d+~)?/.exec(key)?.[1] ?? '';
 }
 
@@ -165,7 +172,7 @@ export class ScheduleEdits {
   constructor(private readonly log: SaveLog = new SaveLog()) {}
 
   /** Surveys whose edits are shown, with the prefix their objects' keys carry (see cad/merge.ts). */
-  private surveys: { id: string; prefix: string }[] = [];
+  private surveys: ShownSurvey[] = [];
 
   /** Switch to the edits for a drawing (identified by file name and object count). */
   useDrawing(id: string | null): void {
@@ -177,24 +184,68 @@ export class ScheduleEdits {
    * owners and types the user has chosen to save, which are filled in again here from each survey's
    * newest save (see services/saveLog.ts).
    */
-  useSurveys(surveys: { id: string; prefix: string }[]): void {
+  useSurveys(surveys: ShownSurvey[]): void {
+    // Edits made this session for surveys still shown, unchanged (the same loaded drawing), are kept
+    // when another survey is ticked or one is closed, and win over what's saved.
+    const carried: Record<string, RowEdit> = {};
+    for (const [k, e] of Object.entries(this.edits)) {
+      const was = this.surveys.find((s) => s.prefix === prefixOf(k));
+      const now = was?.token !== undefined ? surveys.find((s) => s.token === was.token && s.id === was.id) : undefined;
+      if (was && now) carried[withPrefix(withoutPrefix(k, was.prefix), now.prefix)] = e;
+    }
     this.surveys = surveys;
     this.edits = {};
+    for (const s of surveys) if (s.fps) this.log.backfill(s.id, s.fps);
     this.applySaved();
+    for (const [k, e] of Object.entries(carried)) this.edits[k] = { ...this.edits[k], ...e };
   }
 
-  /** Fill in the saved owners and types of the surveys shown (over what's there). */
+  /**
+   * Fill in saved owners and types (over what's there): for each service, from the newest save that
+   * has it, matched by fingerprint, so saves carry over to new revisions of a survey (and to a
+   * renamed file). Without fingerprints (tests), by survey and key.
+   */
   private applySaved(): void {
     const records = this.log.records();
+    const index = this.log.index(records);
+    let entries = 0;
+    let savedAt = '';
+    this.sources = new Set();
     for (const s of this.surveys) {
-      for (const [k, e] of Object.entries(this.log.latestFor(s.id, records)?.edits ?? {})) {
+      const found: [string, OwnerType, { id: string; savedAt: string }][] = [];
+      if (s.fps) {
+        for (const [k, fp] of s.fps) {
+          const hit = index.get(fp) ?? index.get(`${s.id}#${k}`);
+          if (hit) found.push([k, hit.value, hit.record]);
+        }
+      } else {
+        for (const [id, hit] of index) if (id.startsWith(`${s.id}#`)) found.push([id.slice(s.id.length + 1), hit.value, hit.record]);
+        const latest = this.log.latestFor(s.id, records);
+        for (const [k, v] of Object.entries(latest?.edits ?? {})) if (!found.some((f) => f[0] === k)) found.push([k, v, latest!.record]);
+      }
+      for (const [k, e, from] of found) {
+        const at = from.savedAt;
+        this.sources.add(from.id);
         const key = withPrefix(k, s.prefix);
         const next: RowEdit = { ...this.edits[key] };
         if (e.owner) next.owner = e.owner;
         if (e.type) next.type = e.type;
         this.edits[key] = next;
+        entries++;
+        if (at > savedAt) savedAt = at;
       }
     }
+    this.saved = savedAt ? { entries, savedAt } : null;
+  }
+
+  /** Owners and types filled in from saves for the surveys shown: how many, and the newest save's date. */
+  private saved: { entries: number; savedAt: string } | null = null;
+  /** The saves that owners and types shown now came from. */
+  private sources = new Set<string>();
+
+  /** Whether owners or types shown now came from this save. */
+  usesSave(recordId: string): boolean {
+    return this.sources.has(recordId);
   }
 
   /**
@@ -211,6 +262,12 @@ export class ScheduleEdits {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** After a save: everything shown now comes from it, so "Last saved" and Saved data's status update. */
+  noteSaved(record: { id: string; savedAt: string }, entries: number): void {
+    this.saved = entries ? { entries, savedAt: record.savedAt } : null;
+    this.sources = entries ? new Set([record.id]) : new Set();
+  }
+
   /** Survey ids shown. */
   surveyIds(): string[] {
     return this.surveys.map((s) => s.id);
@@ -221,18 +278,9 @@ export class ScheduleEdits {
     return Object.values(this.edits).filter((e) => e.owner || e.type).length;
   }
 
-  /** When owners and types were last saved for the surveys shown (latest), and how many; null if never. */
+  /** Owners and types filled in from saves for the surveys shown, and the newest save's date; null if none. */
   savedInfo(): { entries: number; savedAt: string } | null {
-    const records = this.log.records();
-    let entries = 0;
-    let savedAt = '';
-    for (const s of this.surveys) {
-      const saved = this.log.latestFor(s.id, records);
-      if (!saved) continue;
-      entries += Object.keys(saved.edits).length;
-      if (saved.record.savedAt > savedAt) savedAt = saved.record.savedAt;
-    }
-    return savedAt ? { entries, savedAt } : null;
+    return this.saved;
   }
 
   /** The owners and types entered, per survey shown, without the surveys' key prefixes (for a save). */
@@ -243,7 +291,13 @@ export class ScheduleEdits {
         if (prefixOf(k) !== sv.prefix || !(e.owner || e.type)) continue;
         own[withoutPrefix(k, sv.prefix)] = { ...(e.owner ? { owner: e.owner } : {}), ...(e.type ? { type: e.type } : {}) };
       }
-      return { id: sv.id, edits: own };
+      if (!sv.fps) return { id: sv.id, edits: own };
+      const fps: Record<string, string> = {};
+      for (const k of Object.keys(own)) {
+        const fp = sv.fps.get(k);
+        if (fp) fps[k] = fp;
+      }
+      return { id: sv.id, edits: own, fps };
     });
   }
 

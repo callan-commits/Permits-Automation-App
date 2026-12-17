@@ -16,6 +16,11 @@ export interface SurveySave {
   id: string;
   /** Owners and types per service key, without the survey's key prefix. */
   edits: Record<string, OwnerType>;
+  /**
+   * Fingerprint of each saved service (services/fingerprint.ts), so the owners and types carry over
+   * to a new revision of the survey. Missing in saves made before v1.0.0 until that survey is opened.
+   */
+  fps?: Record<string, string>;
 }
 
 export interface SaveRecord {
@@ -88,7 +93,9 @@ export class SaveLog {
         .map((r) => ({
           id: r.id,
           savedAt: r.savedAt,
-          surveys: (Array.isArray(r.surveys) ? r.surveys : []).filter((s) => s && typeof s.id === 'string').map((s) => ({ id: s.id, edits: clean(s.edits) })),
+          surveys: (Array.isArray(r.surveys) ? r.surveys : [])
+            .filter((s) => s && typeof s.id === 'string')
+            .map((s) => ({ id: s.id, edits: clean(s.edits), ...(s.fps && typeof s.fps === 'object' ? { fps: { ...s.fps } } : {}) })),
           layers: clean(r.layers),
         }))
         .sort((a, b) => b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id));
@@ -111,12 +118,61 @@ export class SaveLog {
     return records[0]?.layers ?? {};
   }
 
-  /** What a save is still used for: the surveys it's the newest save of, and whether it supplies the layers. */
-  usage(record: SaveRecord, records = this.records()): { surveys: string[]; layers: boolean } {
-    return {
-      surveys: record.surveys.filter((s) => this.latestFor(s.id, records)?.record.id === record.id).map((s) => s.id),
-      layers: records[0]?.id === record.id,
-    };
+  /**
+   * Owners and types by service fingerprint, from the newest save that has each (so the newest save
+   * wins, and saves carry over to new revisions of a survey). Services saved before v1.0.0 without a
+   * fingerprint are listed as "<survey id>#<key>".
+   */
+  index(records = this.records()): Map<string, { value: OwnerType; record: SaveRecord }> {
+    const out = new Map<string, { value: OwnerType; record: SaveRecord }>();
+    for (const r of records) {
+      for (const s of r.surveys) {
+        for (const [key, value] of Object.entries(s.edits)) {
+          const id = s.fps?.[key] ?? `${s.id}#${key}`;
+          if (!out.has(id)) out.set(id, { value, record: r });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** How many services each save is the newest save of (0 = replaced by later saves). */
+  supplies(records = this.records()): Map<string, number> {
+    const counts = new Map<string, number>(records.map((r) => [r.id, 0]));
+    for (const { record } of this.index(records).values()) counts.set(record.id, (counts.get(record.id) ?? 0) + 1);
+    return counts;
+  }
+
+  /** What a save is still used for: how many services it's the newest save of, and whether it supplies the layers. */
+  usage(record: SaveRecord, records = this.records(), supplies = this.supplies(records)): { services: number; layers: boolean } {
+    return { services: supplies.get(record.id) ?? 0, layers: records[0]?.id === record.id };
+  }
+
+  /**
+   * Give fingerprints to saves of this survey made before v1.0.0, now that it's open (key → fingerprint
+   * of the open survey), so they carry over to its next revision too.
+   */
+  backfill(surveyId: string, fps: Map<string, string>): void {
+    const records = this.records();
+    let changed = false;
+    for (const r of records) {
+      for (const s of r.surveys) {
+        if (s.id !== surveyId || s.fps) continue;
+        s.fps = {};
+        for (const key of Object.keys(s.edits)) {
+          const fp = fps.get(key);
+          if (fp) s.fps[key] = fp;
+        }
+        changed = true;
+      }
+    }
+    if (changed) {
+      try {
+        this.write(records);
+      } catch {
+        /* storage full: try again next time */
+      }
+    }
   }
 
   /** Add a save (now). Old saves no longer in use beyond the history limit are dropped. */
@@ -124,7 +180,7 @@ export class SaveLog {
     const record: SaveRecord = {
       id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       savedAt: now.toISOString(),
-      surveys: surveys.map((s) => ({ id: s.id, edits: clean(s.edits) })),
+      surveys: surveys.map((s) => ({ id: s.id, edits: clean(s.edits), ...(s.fps ? { fps: s.fps } : {}) })),
       layers: clean(layers),
     };
     this.write([record, ...this.records()]);
@@ -199,10 +255,8 @@ export class SaveLog {
   /** Store the log, dropping old saves no longer in use (oldest first) to the limit, or to fit. */
   private write(records: SaveRecord[]): void {
     const sorted = [...records].sort((a, b) => b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id));
-    const inUse = (r: SaveRecord) => {
-      const u = this.usage(r, sorted);
-      return u.layers || u.surveys.length > 0;
-    };
+    const supplies = this.supplies(sorted);
+    const inUse = (r: SaveRecord) => (supplies.get(r.id) ?? 0) > 0 || sorted[0]?.id === r.id;
     const keep = (list: SaveRecord[], history: number) => {
       let n = 0;
       return list.filter((r) => inUse(r) || n++ < history);
@@ -237,12 +291,14 @@ export function summarise(entries: Record<string, OwnerType>): { owners: [string
 /** Save the owners and types entered (schedule) and set (layers) as one dated record. */
 export function saveOwnersTypes(
   log: SaveLog,
-  edits: { ownersTypesBySurvey(): SurveySave[] },
+  edits: { ownersTypesBySurvey(): SurveySave[]; noteSaved?(record: SaveRecord, entries: number): void },
   register: { ownersTypes(): Record<string, OwnerType> },
   now = new Date(),
 ): { entries: number; layers: number; record: SaveRecord } {
   const surveys = edits.ownersTypesBySurvey();
   const layers = register.ownersTypes();
   const record = log.add(surveys, layers, now);
-  return { entries: surveys.reduce((n, s) => n + Object.keys(s.edits).length, 0), layers: Object.keys(layers).length, record };
+  const entries = surveys.reduce((n, s) => n + Object.keys(s.edits).length, 0);
+  edits.noteSaved?.(record, entries);
+  return { entries, layers: Object.keys(layers).length, record };
 }

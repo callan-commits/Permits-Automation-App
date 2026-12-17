@@ -44,8 +44,8 @@ describe('save log', () => {
     s.save('12');
     const records = s.log.records();
     expect(records.map((r) => r.savedAt)).toEqual(['2026-12-12T02:00:00.000Z', '2026-12-10T02:00:00.000Z']);
-    expect(s.log.usage(records[0])).toEqual({ surveys: [A], layers: true });
-    expect(s.log.usage(records[1])).toEqual({ surveys: [], layers: false });
+    expect(s.log.usage(records[0])).toEqual({ services: 2, layers: true });
+    expect(s.log.usage(records[1])).toEqual({ services: 0, layers: false });
     // Only owners and types are kept; nothing about the survey file itself.
     expect(records[1].surveys).toEqual([{ id: A, edits: { 'F:1': { owner: 'Telstra' } } }]);
     expect(records[1].layers).toEqual({ 'UT Comms': { owner: 'Telstra', type: 'Comms' } });
@@ -88,7 +88,7 @@ describe('save log', () => {
     expect(r.edits.get('F:1').owner).toBe('Telstra');
     expect(r.edits.get('F:2~1').owner).toBe('AusNet Services');
     const first = r.log.records()[1];
-    expect(r.log.usage(first).surveys).toEqual([A]);
+    expect(r.log.usage(first).services).toBe(1);
   });
 
   it('keeps every save in use, and a limited history of replaced ones', () => {
